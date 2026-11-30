@@ -3,6 +3,12 @@
 All notable changes to STOCK Watch are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- STOCK WATCH logo: app icon and wordmark in `assets/`, shown at the top of the README.
+- Site icon for browser tabs and bookmarks (`favicon.svg`, `favicon-32.png`), an Apple touch icon for adding the site to a phone's home screen, and a dark theme colour for mobile browsers.
+
 ## [1.7.1] - 2026-11-23
 
 ### Security

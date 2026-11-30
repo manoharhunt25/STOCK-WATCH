@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo-wordmark.png" alt="STOCK WATCH" width="520"></p>
+
 # STOCK Watch
 
 [![Version](https://img.shields.io/badge/version-1.7.1-2f6fd6)](CHANGELOG.md)
@@ -73,6 +75,7 @@ STOCK-WATCH/
 ├── public/
 │   ├── index.html            # the app (served as static files)
 │   ├── _headers              # security headers for the page
+│   ├── favicon.svg           # site icon (also favicon-32.png, apple-touch-icon.png)
 │   └── vendor/               # SortableJS (MIT), self-hosted
 ├── src/
 │   ├── api.js                # API logic shared by both hosts
