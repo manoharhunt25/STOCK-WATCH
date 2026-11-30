@@ -7,7 +7,7 @@
 
 A live market board you build yourself. Add the stocks, ETFs and crypto you care about, group them into your own categories, arrange them by dragging, and set price alerts in both directions.
 
-**Live site:** hosted on Cloudflare Workers (`stock-watch` Worker). The previous Netlify deployment at https://stockwatch-m7.netlify.app is kept as a fallback.
+**Live site:** https://stock-watch.m7-labs.workers.dev (Cloudflare Workers, `stock-watch` Worker). Works on laptops and phones, with nothing to install. The previous Netlify deployment at https://stockwatch-m7.netlify.app is kept as a fallback.
 
 Every visitor starts with an empty board. Boards, categories and alerts are saved in each visitor's own browser, so you can share the link and everyone gets their own. Nobody needs an API key: the data keys live on the server.
 
