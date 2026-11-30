@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
-- STOCK WATCH logo: app icon and wordmark in `assets/`, shown at the top of the README.
+- STOCK WATCH logo (glasses with a candlestick chart and a rising line, for "watching" the market): app icon and wordmark in `assets/`, shown at the top of the README.
 - Site icon for browser tabs and bookmarks (`favicon.svg`, `favicon-32.png`), an Apple touch icon for adding the site to a phone's home screen, and a dark theme colour for mobile browsers.
 
 ## [1.7.1] - 2026-11-23
