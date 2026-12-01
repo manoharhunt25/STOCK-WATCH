@@ -2,7 +2,7 @@
 
 # STOCK Watch
 
-[![Version](https://img.shields.io/badge/version-1.7.1-2f6fd6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.8.0-2f6fd6)](CHANGELOG.md)
 [![Cloudflare Workers](https://img.shields.io/badge/hosted%20on-Cloudflare%20Workers-f38020)](https://developers.cloudflare.com/workers/)
 
 A live market board you build yourself. Add the stocks, ETFs and crypto you care about, group them into your own categories, arrange them by dragging, and set price alerts in both directions.
@@ -22,6 +22,8 @@ Every visitor starts with an empty board. Boards, categories and alerts are save
 - **Two-way price alerts.** For any symbol, set a *falls to* price below the current price, a *rises to* price above it, or both. When the price crosses a level you get an on-page alert, a browser notification and a short sound. Alert levels are drawn on the chart, and the **Alerts** panel lists every alert with its status. Triggered alerts turn off and can be turned back on.
 - **Live prices, light on requests.** While the page is in view during market hours, stocks refresh every 5 seconds and crypto every 5 seconds. In a background tab both slow to every 30 seconds, and when the market is closed stocks refresh every 5 minutes. Crypto comes straight from Alpaca's public feed, so it costs the server nothing. OTC stocks refresh every 2 minutes during market hours.
 - **Price history.** Open any card for an interactive chart with **1D, 5D, 1M, 6M, YTD, 5Y and Lifetime** ranges, a hover tooltip, and range stats.
+- **Backtesting.** Open any card and choose **Backtest** to test a trading rule on its daily prices over 1, 3 or 5 years or all available history. Built-in strategies: moving-average crossover (for example the 50/200 "golden cross"), RSI oversold/overbought, breakout to new highs, and monthly investing. Each result is compared with simply buying and holding, with total and yearly return, worst drop, number of trades, win rate, time invested, an approximate Sharpe ratio, an equity chart and recent trades. Settings and a per-trade cost are adjustable. Runs in the browser with no extra API keys.
+- **News.** The **News** view on each card lists recent headlines for that stock or coin from Benzinga, with source and age, linking to the full articles.
 - **Market strip.** Nasdaq-100, Dow Jones and S&P 500, tracked through QQQ, DIA and VOO.
 - **Sorting and search.** Keep your own order, or sort by biggest losers, biggest gainers, price or symbol, and filter by name.
 - **Light and dark themes**, following the visitor's system setting, and a layout that works on phones.
@@ -65,6 +67,8 @@ Array order is display order. Stocks added with v1.1's "Add stock" (`sw.custom`)
 | Stock history | Alpaca (consolidated feed) | Free plan allows data older than 15 minutes; back to 2016 |
 | Crypto prices and history | Alpaca crypto | Any X/USD pair Alpaca lists |
 | Symbol lookup | Alpaca assets API | Confirms a ticker and returns its name and exchange |
+| News headlines | Alpaca News API (Benzinga) | Included with the free Alpaca key |
+| Backtest prices | Alpaca daily bars (crypto from Alpaca's public feed; OTC from Twelve Data) | Same keys as the charts |
 | OTC stock quotes | Twelve Data | Free plan: 8 requests/min, 800/day |
 | Lifetime history before 2016 | Twelve Data | Same limits |
 
@@ -128,6 +132,14 @@ Netlify reads environment variables at deploy time, so redeploy after changing a
 
 Open `public/index.html` in a browser, paste your keys into the fields at the top, and click **Connect**. Keys entered this way stay in that browser.
 
+## Backtesting: how it works
+
+- Prices are daily closes, adjusted for splits and dividends for US stocks. Indicators are given about 300 trading days of history before the test window starts, so a 200-day average is ready on day one.
+- Signals are decided at a day's close and the position changes at that close; the return of the following day is the first one earned. A strategy never uses a price it couldn't have known (there is no look-ahead).
+- Every position strategy starts with $10,000 and is either fully invested or fully in cash. The optional cost per trade is taken each time the position changes.
+- Monthly investing buys a fixed amount on the first trading day of each month and never sells. It's compared with investing the same total on the first day.
+- Results are hypothetical. They ignore taxes, spreads and slippage beyond the cost you set, and past performance doesn't predict future results.
+
 ## Price alerts: how they behave
 
 - An alert checks each live price update. A *falls to* alert fires when the price is at or below the level; a *rises to* alert fires at or above it.
@@ -150,7 +162,7 @@ Open `public/index.html` in a browser, paste your keys into the fields at the to
 - **Rate limits.** On Cloudflare, each visitor (by IP) is limited to 150 API requests a minute, and 20 a minute for the Twelve Data routes, which protects the shared daily quotas from scripted abuse. Normal use is about 12 a minute.
 - **Edge caching.** Short-lived responses are cached and shared between visitors to stay within the free tiers.
 - **Browser hardening.** A Content Security Policy limits the page to its own scripts and to the data providers it talks to, and blocks framing (clickjacking), plugins and form submissions elsewhere. API responses carry `nosniff` and `Cross-Origin-Resource-Policy: same-origin`. No third-party scripts are loaded.
-- **Untrusted text.** Names and messages from the data providers, and anything saved in the browser, are inserted as text rather than HTML.
+- **Untrusted text.** Names, headlines and messages from the data providers, and anything saved in the browser, are inserted as text rather than HTML. News links are only followed if they are ordinary web addresses, and open in a new tab without access to the page.
 - **Private boards.** Visitors' boards, categories and alerts never leave their browser.
 - **If a key is exposed**, regenerate it at the provider and update the secret on your host (on Netlify, redeploy afterwards).
 
