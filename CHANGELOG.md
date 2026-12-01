@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - STOCK WATCH logo (glasses with a candlestick chart and a rising line, for "watching" the market): app icon and wordmark in `assets/`, shown at the top of the README and next to the title in the app header.
 - Site icon for browser tabs and bookmarks (`favicon.svg`, `favicon-32.png`), an Apple touch icon for adding the site to a phone's home screen, and a dark theme colour for mobile browsers.
 
+### Fixed
+- On narrow phones the chart and alerts view no longer overflows sideways, which had cut off the Close button and the Lifetime range tab. Range tabs are tighter on small screens.
+
 ## [1.7.1] - 2026-11-23
 
 ### Security
