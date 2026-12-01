@@ -10,6 +10,7 @@
 //   GET /api/bars?symbol=A&timeframe=…  stock history (Alpaca, consolidated feed)
 //   GET /api/crypto?symbols=BTC/USD,…   live crypto snapshots (Alpaca)
 //   GET /api/asset?symbol=A|BTC/USD     confirm a symbol exists, get its name
+//   GET /api/news?symbols=A|BTCUSD      latest headlines (Alpaca / Benzinga)
 //   GET /api/quote?symbol=A             latest quote for OTC stocks (Twelve Data)
 //   GET /api/td?symbol=A&interval=…     long-range history (Twelve Data)
 
@@ -112,6 +113,16 @@ export async function handleApi(request, env, route) {
       if (!res.ok) return fail("Symbol lookup failed. Try again in a moment.", 502);
       const a = await res.json();
       return json({ symbol: a.symbol, name: a.name, exchange: a.exchange, assetClass: a.class, status: a.status }, 200, cached(86400));
+    }
+
+    case "news": {
+      if (!hasAlpaca) return fail("News isn't set up on this site yet.", 503);
+      // Stock tickers, or crypto written without the slash (BTCUSD), as Alpaca's news API expects
+      const symbols = list(q.get("symbols"), /^[A-Z][A-Z0-9.]{0,13}$/, 10);
+      if (!symbols.length) return fail("No valid symbols requested.", 400);
+      const limit = Math.min(20, Math.max(1, parseInt(q.get("limit") ?? "10", 10) || 10));
+      const res = await fetch(`${ALP}/v1beta1/news?` + new URLSearchParams({ symbols: symbols.join(","), limit: String(limit), sort: "desc" }), { headers: alpHeaders });
+      return relay(res, 300);
     }
 
     case "quote": {
