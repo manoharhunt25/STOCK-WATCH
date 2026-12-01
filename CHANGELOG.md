@@ -3,13 +3,18 @@
 All notable changes to STOCK Watch are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.8.0] - 2026-12-01
 
 ### Added
+- **Backtesting.** A Backtest view on every card tests trading rules on daily prices over 1, 3 or 5 years or all available history: moving-average crossover, RSI oversold/overbought, breakout to new highs, and monthly investing (DCA). Results are compared with buy-and-hold: total and yearly return, worst drop, trades, win rate, time invested, approximate Sharpe ratio, an equity chart and recent trades. Settings and a per-trade cost are adjustable. No extra API keys needed.
+- **News.** A News view on every card lists recent Benzinga headlines (via Alpaca) with source and age, linking to the articles.
+- API: `/api/news` route, cached for 5 minutes and covered by the per-visitor rate limit.
+- The detail view has a Chart / Backtest / News switcher and remembers the last view.
 - STOCK WATCH logo (glasses with a candlestick chart and a rising line, for "watching" the market): app icon and wordmark in `assets/`, shown at the top of the README and next to the title in the app header.
 - Site icon for browser tabs and bookmarks (`favicon.svg`, `favicon-32.png`), an Apple touch icon for adding the site to a phone's home screen, and a dark theme colour for mobile browsers.
 
 ### Fixed
+- News links are only followed if they are ordinary web addresses, and headlines are shown as plain text.
 - On narrow phones the chart and alerts view no longer overflows sideways, which had cut off the Close button and the Lifetime range tab. Range tabs are tighter on small screens.
 
 ## [1.7.1] - 2026-11-23
@@ -81,6 +86,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Netlify Function proxy that keeps API keys on the server so anyone with the link gets live data.
 - Light and dark themes and a phone layout.
 
+[1.8.0]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v1.5.0...v1.6.0

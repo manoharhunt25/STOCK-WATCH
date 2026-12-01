@@ -212,6 +212,26 @@ textarea.field{width:100%;font:13px/1.5 var(--mono);resize:vertical;min-height:1
 .toast b{font-weight:600}
 .toast .acts{display:flex;gap:6px;justify-content:flex-end}
 
+.views{align-self:start;justify-self:start}
+.view{display:grid;gap:14px;min-width:0}
+.bt-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.bt-form label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.bt-form .field.n{width:96px;font-family:var(--mono)}
+.bt-params{display:contents}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.tablewrap{overflow-x:auto}
+.trades{width:100%;border-collapse:collapse;font-size:13px}
+.trades th{font:600 11px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+.trades td{padding:6px 8px;border-bottom:1px solid var(--line);font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.trades td.up{color:var(--up)} .trades td.dn{color:var(--down)}
+.verdict{padding:10px 12px;border-radius:8px;background:var(--panel-2);font-size:13px}
+.news{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.news li{display:grid;gap:4px;padding:10px 12px;background:var(--panel-2);border-radius:8px;min-width:0}
+.news a{color:var(--fg);font-weight:600;text-decoration:none;overflow-wrap:anywhere}
+.news a:hover,.news a:focus-visible{color:var(--accent);text-decoration:underline}
+.news .meta{font-size:11px;color:var(--muted);letter-spacing:.04em}
+.news p{margin:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 footer{margin-top:28px;font-size:11px;color:var(--muted);max-width:75ch;display:grid;gap:4px}
 @media (prefers-reduced-motion: reduce){.card{transition:none}}
 @media (max-width:560px){.keybox input{width:140px} #q{width:100%} .tools{width:100%} .al-form{grid-template-columns:1fr} .tab{padding:6px 8px}}
@@ -306,6 +326,12 @@ footer{margin-top:28px;font-size:11px;color:var(--muted);max-width:75ch;display:
       <button class="btn" type="button" id="shClose">Close</button>
     </div>
     <div class="sh-price"><span class="px" id="shPx">—</span><span class="chg fl" id="shChg">—</span><span class="per" id="shPer"></span></div>
+    <div class="seg views" id="views" role="group" aria-label="Detail view">
+      <button type="button" data-v="chart" aria-pressed="true">Chart</button>
+      <button type="button" data-v="bt" aria-pressed="false">Backtest</button>
+      <button type="button" data-v="news" aria-pressed="false">News</button>
+    </div>
+    <div class="view" id="vChart">
     <div class="tabs" id="tabs" role="group" aria-label="History range"></div>
     <div class="chartbox" id="chartbox">
       <svg id="chart" role="img" aria-label="Price history chart"></svg>
@@ -314,6 +340,37 @@ footer{margin-top:28px;font-size:11px;color:var(--muted);max-width:75ch;display:
     </div>
     <div class="stats" id="stats"></div>
     <div class="sh-src" id="shSrc"></div>
+    </div>
+    <div class="view" id="vBt" hidden>
+      <form class="bt-form" id="btForm" autocomplete="off" novalidate>
+        <label>Strategy<select id="btStrat" class="field">
+          <option value="sma">Moving-average crossover</option>
+          <option value="rsi">RSI: buy oversold, sell overbought</option>
+          <option value="breakout">Breakout: buy new highs</option>
+          <option value="dca">Monthly investing (DCA)</option>
+        </select></label>
+        <label>Period<select id="btPeriod" class="field">
+          <option value="1">1 year</option><option value="3" selected>3 years</option><option value="5">5 years</option><option value="max">All available</option>
+        </select></label>
+        <span class="bt-params" id="btParams"></span>
+        <button class="btn primary" type="submit" id="btRun">Run backtest</button>
+      </form>
+      <p class="msg" id="btDesc"></p>
+      <div class="sh-msg" id="btMsg">Pick a strategy and run it to see how it would have done.</div>
+      <div class="view" id="btOut" hidden>
+        <div class="verdict" id="btVerdict"></div>
+        <div class="stats" id="btStats"></div>
+        <div class="chartbox" id="btBox"><svg id="btChart" role="img" aria-label="Backtest equity curve"></svg></div>
+        <div class="legend" id="btLegend"></div>
+        <div class="tablewrap" id="btTradesWrap"><table class="trades" id="btTrades"></table></div>
+      </div>
+      <p class="sh-src">Hypothetical results on daily closing prices (adjusted for splits and dividends where available). Trades happen at the close after a signal; taxes, slippage and spreads aren't modelled beyond the cost you enter. Past performance doesn't predict future results, and this isn't investment advice.</p>
+    </div>
+    <div class="view" id="vNews" hidden>
+      <div class="sh-msg" id="newsMsg">Loading headlines…</div>
+      <ul class="news" id="newsList"></ul>
+      <p class="sh-src">Headlines from Benzinga via Alpaca. Links open the original article in a new tab.</p>
+    </div>
     <div class="panels">
       <div class="panel">
         <h3>Price alerts</h3>
@@ -380,14 +437,14 @@ footer{margin-top:28px;font-size:11px;color:var(--muted);max-width:75ch;display:
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <footer>
-  <span>Stocks and ETFs: Alpaca (IEX real-time trades; consolidated history back to 2016), refreshed every 5 s while this page is in view during market hours, every 30 s in a background tab and every 5 min when the market is closed. Crypto: Alpaca, every 5 s (30 s in the background). OTC stocks and pre-2016 history: Twelve Data. Market strip tracks the Nasdaq-100, Dow and S&amp;P 500 through QQQ, DIA and VOO. Prices outside regular hours reflect the last trade.</span>
+  <span>Stocks and ETFs: Alpaca (IEX real-time trades; consolidated history back to 2016), refreshed every 5 s while this page is in view during market hours, every 30 s in a background tab and every 5 min when the market is closed. Crypto: Alpaca, every 5 s (30 s in the background). OTC stocks and pre-2016 history: Twelve Data. News: Benzinga via Alpaca. Backtests use daily closing prices. Market strip tracks the Nasdaq-100, Dow and S&amp;P 500 through QQQ, DIA and VOO. Prices outside regular hours reflect the last trade.</span>
   <span>Your board, categories and alerts are stored in this browser only. Not investment advice. <span id="verFoot"></span></span>
 </footer>
 
 <script src="vendor/sortable.min.js"></script>
 <script>
 "use strict";
-const VERSION = "1.7.1";
+const VERSION = "1.8.0";
 // ===== YOUR KEYS (only for opening this file locally) ================
 // The hosted site uses keys stored on Netlify. To run this file from your
 // computer instead, paste keys here or into the fields at the top of the page.
@@ -781,8 +838,8 @@ function startLive(){
 
 // ---------- Adding and removing ----------
 let addKind="stock";
-document.querySelectorAll(".seg button").forEach(b=>b.addEventListener("click",()=>{
-  addKind=b.dataset.kind; document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));
+document.querySelectorAll("#addForm .seg button").forEach(b=>b.addEventListener("click",()=>{
+  addKind=b.dataset.kind; document.querySelectorAll("#addForm .seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));
   $("addSym").placeholder = addKind==="crypto" ? "Coin, e.g. BTC" : "Ticker, e.g. TSLA"; $("addSym").focus(); }));
 function cleanName(n,sym){
   return String(n||sym).replace(/\s+(Class [A-Z]\s+)?(Common Stock|Ordinary Shares|Common Shares|Shares)(\s*,.*)?$/i,"")
@@ -1080,7 +1137,7 @@ function openSheet(key){
   alMsg(""); $("alBelow").value=""; $("alAbove").value="";
   updateSheetPrice(); renderAlerts();
   $("placePanel").hidden=!it; updatePlace();
-  openModal($("sheet"),$("shClose")); loadRange();
+  openModal($("sheet"),$("shClose")); loadRange(); setView(view);
 }
 function updateSheetPrice(){
   const s=S.get(cur.sym); if(!s) return;
@@ -1212,8 +1269,253 @@ function drawChart(){
     const left=x(i)/W*rc.width; tip.style.left=Math.min(Math.max(0,left-tip.offsetWidth/2),rc.width-tip.offsetWidth)+"px"; };
   svg.onpointerleave=()=>{ svg.querySelector("#hov")?.setAttribute("visibility","hidden"); $("tip").hidden=true; };
 }
-window.addEventListener("resize",()=>{ if(cur.pts&&!$("sheet").hidden) drawChart(); });
+window.addEventListener("resize",()=>{ if($("sheet").hidden) return; if(view==="chart"&&cur.pts) drawChart(); if(view==="bt"&&bt.last&&bt.key===cur.sym) drawEquity(bt.last); });
 setInterval(()=>{ if(cur.sym&&cur.rk==="1D"&&cur.src){ const hit=HCACHE.get(cur.sym+"|1D"); if(hit) render(hit.data,RANGES[0]); } },5000);
+
+// ---------- Detail views: Chart / Backtest / News ----------
+let view=store.get("sw.view")||"chart";
+function setView(v){
+  view=v; store.set("sw.view",v);
+  document.querySelectorAll("#views button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===v));
+  $("vChart").hidden=v!=="chart"; $("vBt").hidden=v!=="bt"; $("vNews").hidden=v!=="news";
+  if(v==="chart" && cur.pts) drawChart();
+  if(v==="bt"){ if(bt.key!==cur.sym) runBacktest(); else if(bt.last) drawEquity(bt.last); }
+  if(v==="news") loadNews();
+}
+$("views").addEventListener("click",e=>{ const b=e.target.closest("button[data-v]"); if(b) setView(b.dataset.v); });
+
+// ---------- News (Alpaca / Benzinga) ----------
+const NEWSCACHE=new Map();
+function timeAgo(ms){ const s=Math.max(0,(Date.now()-ms)/1000);
+  if(s<3600) return Math.max(1,Math.round(s/60))+" min ago"; if(s<86400) return Math.round(s/3600)+" h ago";
+  if(s<7*86400) return Math.round(s/86400)+" d ago"; return new Date(ms).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"}); }
+async function loadNews(){
+  const key=cur.sym; if(!key) return;
+  const list=$("newsList"), msg=$("newsMsg");
+  const hit=NEWSCACHE.get(key);
+  if(hit && Date.now()-hit.at<5*60e3){ renderNews(hit.items); return; }
+  list.replaceChildren(); msg.hidden=false; msg.textContent="Loading headlines…";
+  const sym = S.get(key)?.kind==="crypto" ? key.replace("/","") : key;
+  try{
+    let r;
+    if(useProxy()) r=await fetch("/api/news?"+new URLSearchParams({symbols:sym,limit:"12"}));
+    else if(ownAlp()) r=await fetch(ALP+"/v1beta1/news?"+new URLSearchParams({symbols:sym,limit:"12",sort:"desc"}),{headers:{"APCA-API-KEY-ID":alpId,"APCA-API-SECRET-KEY":alpSec}});
+    else throw new Error("News needs a data key. See the note at the top of the page.");
+    if(r.status===429) throw new Error("Too many requests right now. Try again in a minute.");
+    if(!r.ok){ let m="Couldn't load news ("+r.status+")."; try{ const j=await r.json(); if(j.message) m=j.message; }catch(e){} throw new Error(m); }
+    const j=await r.json(); const items=Array.isArray(j.news)?j.news:[];
+    NEWSCACHE.set(key,{at:Date.now(),items});
+    if(cur.sym===key && view==="news") renderNews(items);
+  }catch(err){ if(cur.sym===key){ msg.hidden=false; msg.textContent=err.message||"Couldn't load news."; } }
+}
+function renderNews(items){
+  const list=$("newsList"), msg=$("newsMsg");
+  const safe=items.filter(n=>n&&n.headline&&/^https?:\/\//i.test(n.url||""));
+  if(!safe.length){ list.replaceChildren(); msg.hidden=false; msg.textContent="No recent headlines for "+symOf(cur.sym)+"."; return; }
+  msg.hidden=true;
+  list.replaceChildren(...safe.map(n=>{
+    const li=document.createElement("li");
+    const a=document.createElement("a"); a.href=n.url; a.target="_blank"; a.rel="noopener noreferrer"; a.textContent=String(n.headline).replace(/<[^>]*>/g,"");
+    const meta=document.createElement("span"); meta.className="meta";
+    meta.textContent=[n.source?String(n.source).replace(/^\w/,c=>c.toUpperCase()):"", n.created_at?timeAgo(Date.parse(n.created_at)):""].filter(Boolean).join(" · ");
+    li.append(a,meta);
+    const sum=String(n.summary||"").replace(/<[^>]*>/g,"").trim();
+    if(sum){ const p=document.createElement("p"); p.textContent=sum.length>240?sum.slice(0,237)+"…":sum; li.append(p); }
+    return li;
+  }));
+}
+
+// ---------- Backtesting ----------
+const STRATS={
+  sma:{desc:"Holds the asset while its fast moving average is above its slow one, and sits in cash otherwise. A classic trend-following rule (50/200 is the \"golden cross\").",
+    params:[["fast","Fast average (days)",50,2,250,1],["slow","Slow average (days)",200,5,400,1]]},
+  rsi:{desc:"Buys when the RSI drops below the buy level (oversold) and sells when it climbs above the sell level (overbought). A mean-reversion rule.",
+    params:[["period","RSI length (days)",14,2,60,1],["buy","Buy below",30,5,50,1],["sell","Sell above",70,50,95,1]]},
+  breakout:{desc:"Buys when the price closes above its highest close of the last N days, and sells when it closes below its lowest close of the last M days. A momentum rule.",
+    params:[["entry","Buy on N-day high",55,5,250,1],["exit","Sell on M-day low",20,5,250,1]]},
+  dca:{desc:"Invests the same amount on the first trading day of every month, whatever the price, and never sells. Compared with investing the same total all at once on day one.",
+    params:[["amount","Monthly amount ($)",500,10,1000000,10]]}
+};
+const COST=["cost","Cost per trade (%)",0,0,5,0.01];
+const bt={key:null,last:null,req:0};
+function renderBtParams(){
+  const s=$("btStrat").value, defs=[...STRATS[s].params, ...(s==="dca"?[]:[COST])];
+  $("btParams").replaceChildren(...defs.map(([id,label,val,min,max,step])=>{
+    const l=document.createElement("label"); l.textContent=label;
+    const i=document.createElement("input"); i.type="number"; i.className="field n"; i.id="bt_"+id; i.value=val; i.min=min; i.max=max; i.step=step; i.required=true;
+    l.append(i); return l; }));
+  $("btDesc").textContent=STRATS[s].desc;
+}
+$("btStrat").addEventListener("change",()=>{ renderBtParams(); runBacktest(); });
+$("btPeriod").addEventListener("change",()=>runBacktest());
+$("btForm").addEventListener("submit",e=>{ e.preventDefault(); runBacktest(); });
+renderBtParams();
+
+// Indicators (values at index i use closes up to and including i)
+function smaSeries(c,n){ const out=new Array(c.length).fill(null); let s=0; for(let i=0;i<c.length;i++){ s+=c[i]; if(i>=n) s-=c[i-n]; if(i>=n-1) out[i]=s/n; } return out; }
+function rsiSeries(c,n){ const out=new Array(c.length).fill(null); if(c.length<=n) return out;
+  let g=0,l=0; for(let i=1;i<=n;i++){ const d=c[i]-c[i-1]; if(d>0) g+=d; else l-=d; } g/=n; l/=n;
+  out[n]= l===0?100:100-100/(1+g/l);
+  for(let i=n+1;i<c.length;i++){ const d=c[i]-c[i-1]; g=(g*(n-1)+Math.max(d,0))/n; l=(l*(n-1)+Math.max(-d,0))/n; out[i]= l===0?100:100-100/(1+g/l); }
+  return out; }
+// want[i] = 1 if the rule wants to be invested after the close of day i
+function signalSeries(strat,c,p){
+  const n=c.length, want=new Array(n).fill(0); let first=0, inPos=0;
+  if(strat==="sma"){ const f=smaSeries(c,p.fast), s=smaSeries(c,p.slow); first=Math.max(p.fast,p.slow)-1;
+    for(let i=first;i<n;i++) want[i]= f[i]>s[i]?1:0; }
+  else if(strat==="rsi"){ const r=rsiSeries(c,p.period); first=p.period;
+    for(let i=first;i<n;i++){ if(!inPos&&r[i]<p.buy) inPos=1; else if(inPos&&r[i]>p.sell) inPos=0; want[i]=inPos; } }
+  else if(strat==="breakout"){ first=Math.max(p.entry,p.exit);
+    for(let i=first;i<n;i++){ let hi=-Infinity, lo=Infinity;
+      for(let k=i-p.entry;k<i;k++) hi=Math.max(hi,c[k]); for(let k=i-p.exit;k<i;k++) lo=Math.min(lo,c[k]);
+      if(!inPos&&c[i]>hi) inPos=1; else if(inPos&&c[i]<lo) inPos=0; want[i]=inPos; } }
+  return {want,first};
+}
+function maxDrawdown(vals){ let peak=-Infinity, dd=0; for(const v of vals){ peak=Math.max(peak,v); dd=Math.min(dd,v/peak-1); } return dd; }
+function annualised(total,days){ const yrs=days/365.25; return yrs>0.2 ? Math.pow(1+total,1/yrs)-1 : null; }
+// Position strategies: start with $10,000 at the close of day `start`
+function backtestPositions(bars,want,start,costPct,perYear){
+  const c=bars.map(b=>b.c), n=c.length, cost=costPct/100, START=10000;
+  let eq=START, held=0, open=null, daysIn=0; const trades=[], curve=[{t:bars[start].t,v:eq}], bench=[{t:bars[start].t,v:START}], rets=[];
+  for(let i=start+1;i<n;i++){
+    const pos=want[i-1];
+    if(pos!==held){ eq*=1-cost;
+      if(pos){ open={entryT:bars[i-1].t,entryPx:c[i-1]}; }
+      else if(open){ trades.push({...open,exitT:bars[i-1].t,exitPx:c[i-1],ret:c[i-1]/open.entryPx-1}); open=null; }
+      held=pos; }
+    const r=pos? c[i]/c[i-1]-1 : 0; eq*=1+r; rets.push(r); if(pos) daysIn++;
+    curve.push({t:bars[i].t,v:eq}); bench.push({t:bars[i].t,v:START*c[i]/c[start]});
+  }
+  if(open) trades.push({...open,exitT:bars[n-1].t,exitPx:c[n-1],ret:c[n-1]/open.entryPx-1,open:true});
+  const days=(bars[n-1].t-bars[start].t)/864e5, total=eq/START-1, bTotal=c[n-1]/c[start]-1;
+  const mean=rets.reduce((a,b)=>a+b,0)/(rets.length||1), sd=Math.sqrt(rets.reduce((a,b)=>a+(b-mean)**2,0)/(rets.length||1));
+  const closed=trades.filter(t=>!t.open);
+  return {kind:"pos",curve,bench,trades,
+    total,cagr:annualised(total,days),maxDD:maxDrawdown(curve.map(p=>p.v)),
+    bTotal,bCagr:annualised(bTotal,days),bMaxDD:maxDrawdown(bench.map(p=>p.v)),
+    sharpe: sd>0? mean/sd*Math.sqrt(perYear) : null,
+    exposure: daysIn/Math.max(1,n-1-start), winRate: closed.length? closed.filter(t=>t.ret>0).length/closed.length : null,
+    nTrades: trades.length, final:eq, from:bars[start].t, to:bars[n-1].t};
+}
+function backtestDCA(bars,start,amount){
+  const c=bars.map(b=>b.c), n=c.length; let shares=0, invested=0, month=null; const curve=[], paid=[];
+  for(let i=start;i<n;i++){ const d=new Date(bars[i].t), m=d.getUTCFullYear()*12+d.getUTCMonth();
+    if(m!==month){ month=m; shares+=amount/c[i]; invested+=amount; }
+    curve.push({t:bars[i].t,v:shares*c[i]}); paid.push({t:bars[i].t,v:invested}); }
+  const final=shares*c[n-1], lump=invested*c[n-1]/c[start];
+  return {kind:"dca",curve,bench:paid,invested,final,total:final/invested-1,lumpFinal:lump,lumpTotal:lump/invested-1,
+    maxDD:maxDrawdown(curve.map((p,i)=>p.v/Math.max(1,paid[i].v))), buys:new Set(bars.slice(start).map(b=>{const d=new Date(b.t);return d.getUTCFullYear()*12+d.getUTCMonth();})).size,
+    from:bars[start].t, to:bars[n-1].t};
+}
+// Daily closes for backtesting, with ~300 extra days before the test window to warm up indicators
+const DAILY=new Map();
+async function fetchDaily(key,period){
+  const ck=key+"|"+period, hit=DAILY.get(ck); if(hit&&Date.now()-hit.at<60*60e3) return hit.data;
+  const st=S.get(key), crypto=st.kind==="crypto", otc=itemByKey(key)?.otc;
+  const now=Math.floor(Date.now()/3600e3)*3600e3, years=period==="max"?null:+period;
+  const fetchStart=years? new Date(now-(years*365.25+300)*864e5).toISOString() : "2015-01-01T00:00:00Z";
+  let bars=[], src="";
+  if(crypto){
+    let token=null, guard=0;
+    do{ const p={symbols:key,timeframe:"1Day",start:fetchStart,limit:10000,sort:"asc"}; if(token) p.page_token=token;
+      const r=await fetch(ALP+"/v1beta3/crypto/us/bars?"+new URLSearchParams(p)); if(!r.ok) throw new Error("Couldn't load crypto history.");
+      const j=await r.json(); (j.bars?.[key]||[]).forEach(b=>bars.push({t:Date.parse(b.t),c:b.c})); token=j.next_page_token; }while(token&&++guard<10);
+    src="Alpaca crypto";
+  } else if(!otc && hasAlp()){
+    let token=null, guard=0;
+    do{ const p={timeframe:"1Day",start:fetchStart,end:new Date(now-16*60e3).toISOString(),limit:10000,sort:"asc",adjustment:"all",feed:"sip"}; if(token) p.page_token=token;
+      const j=await alpGet("/v2/stocks/"+encodeURIComponent(key)+"/bars",p); (j.bars||[]).forEach(b=>bars.push({t:Date.parse(b.t),c:b.c})); token=j.next_page_token; }while(token&&++guard<10);
+    src="Alpaca (split- and dividend-adjusted)";
+  } else if(PROXY.td||tdKey){
+    const viaProxy=PROXY.td||!tdKey, p=new URLSearchParams({symbol:key,interval:"1day",outputsize:"5000",order:"ASC",start_date:fetchStart.slice(0,10)}); if(!viaProxy) p.set("apikey",tdKey);
+    await tdThrottle(); const r=await fetch((viaProxy?"/api/td?":"https://api.twelvedata.com/time_series?")+p); const j=await r.json();
+    if(j.status!=="ok"||!j.values) throw new Error(j.message||"No daily history for this symbol.");
+    bars=j.values.map(v=>({t:parseLocal(v.datetime),c:+v.close})); src="Twelve Data";
+  } else throw new Error("Backtests need a data key. See the note at the top of the page.");
+  bars=bars.filter(b=>isFinite(b.c)&&b.c>0);
+  const data={bars,src}; DAILY.set(ck,{at:Date.now(),data}); return data;
+}
+function readParams(){ const s=$("btStrat").value, p={}; let bad=null;
+  for(const [id,label,,min,max] of [...STRATS[s].params, ...(s==="dca"?[]:[COST])]){
+    const v=parseFloat($("bt_"+id).value); if(!isFinite(v)||v<min||v>max){ bad=`${label} must be between ${min} and ${max}.`; break; }
+    p[id]= id==="cost"||id==="amount" ? v : Math.round(v); }
+  if(!bad && s==="sma" && p.fast>=p.slow) bad="The fast average must be shorter than the slow one.";
+  if(!bad && s==="rsi" && p.buy>=p.sell) bad="The buy level must be below the sell level.";
+  return {s,p,bad}; }
+function btShowMsg(t){ $("btMsg").hidden=false; $("btMsg").textContent=t; $("btOut").hidden=true; }
+async function runBacktest(){
+  const key=cur.sym; if(!key) return; const id=++bt.req;
+  const {s,p,bad}=readParams(); if(bad){ btShowMsg(bad); return; }
+  const period=$("btPeriod").value;
+  btShowMsg("Loading daily prices…"); $("btRun").disabled=true;
+  try{
+    const {bars,src}=await fetchDaily(key,period); if(id!==bt.req) return;
+    const evalFrom = period==="max" ? -Infinity : Date.now()-(+period)*365.25*864e5;
+    let start=bars.findIndex(b=>b.t>=evalFrom); if(start<0) start=bars.length;
+    let res;
+    if(s==="dca"){ if(bars.length-start<25) throw new Error("Not enough daily history for this period yet."); res=backtestDCA(bars,start,p.amount); }
+    else {
+      const {want,first}=signalSeries(s,bars.map(b=>b.c),p);
+      start=Math.max(start,first);
+      if(bars.length-start<25) throw new Error(`Not enough history: this rule needs ${first+25} trading days and only ${bars.length} are available. Try a longer period or shorter settings.`);
+      res=backtestPositions(bars,want,start,p.cost||0,S.get(key).kind==="crypto"?365:252);
+    }
+    res.src=src; res.strat=s; bt.key=key; bt.last=res; renderBacktest(res);
+  }catch(err){ if(id===bt.req) btShowMsg(err.message||"Couldn't run the backtest."); }
+  finally{ if(id===bt.req) $("btRun").disabled=false; }
+}
+const pctTxt=(v,d=1)=>v==null||!isFinite(v)?"—":(v>0?"+":"")+(v*100).toFixed(d)+"%";
+const usd=v=>"$"+Math.round(v).toLocaleString("en-US");
+const dShort=t=>new Date(t).toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
+function renderBacktest(r){
+  $("btMsg").hidden=true; $("btOut").hidden=false;
+  const range=`${dShort(r.from)} – ${dShort(r.to)}`, sym=symOf(cur.sym);
+  let stats, verdict, legend;
+  if(r.kind==="dca"){
+    stats={"Invested":usd(r.invested),"Value now":usd(r.final),"Gain":pctTxt(r.total),"Lump sum instead":pctTxt(r.lumpTotal),"Monthly buys":r.buys,"Worst dip vs invested":pctTxt(r.maxDD)};
+    verdict=`Investing monthly in ${sym} from ${range} turned ${usd(r.invested)} into ${usd(r.final)} (${pctTxt(r.total)}). Putting the same total in on day one would have returned ${pctTxt(r.lumpTotal)}.`;
+    legend=[["Portfolio value","var(--accent)"],["Amount invested","var(--muted)"]];
+  } else {
+    stats={"Strategy return":pctTxt(r.total),"Buy & hold":pctTxt(r.bTotal),"Per year":pctTxt(r.cagr),"Worst drop":pctTxt(r.maxDD),"Buy & hold worst drop":pctTxt(r.bMaxDD),
+      "Trades":r.nTrades,"Win rate":r.winRate==null?"—":Math.round(r.winRate*100)+"%","Time invested":Math.round(r.exposure*100)+"%","Sharpe (approx.)":r.sharpe==null?"—":r.sharpe.toFixed(2)};
+    const beat=r.total>r.bTotal, safer=r.maxDD>r.bMaxDD;
+    verdict=`From ${range}, $10,000 in this strategy became ${usd(r.final)} (${pctTxt(r.total)}), versus ${pctTxt(r.bTotal)} for simply holding ${sym}. `+
+      (beat? "It beat buy-and-hold" : "It trailed buy-and-hold")+(safer? ", with a smaller worst drop." : ", and its worst drop was no smaller.");
+    legend=[["Strategy","var(--accent)"],["Buy & hold","var(--muted)"]];
+  }
+  $("btVerdict").textContent=verdict;
+  $("btStats").replaceChildren(...Object.entries(stats).map(([k,v])=>{ const d=document.createElement("div"), a=document.createElement("span"), b=document.createElement("b"); a.textContent=k; b.textContent=v; d.append(a,b); return d; }));
+  $("btLegend").replaceChildren(...legend.map(([t,col])=>{ const s=document.createElement("span"), i=document.createElement("i"); i.style.background=col; s.append(i,document.createTextNode(t)); return s; }),
+    Object.assign(document.createElement("span"),{textContent:"Data: "+r.src}));
+  const wrap=$("btTradesWrap"); wrap.hidden=r.kind==="dca"||!r.trades.length;
+  if(!wrap.hidden){
+    const head=document.createElement("tr"); ["Bought","Sold","Return"].forEach(h=>{ const th=document.createElement("th"); th.textContent=h; head.append(th); });
+    const rows=r.trades.slice(-8).reverse().map(t=>{ const tr=document.createElement("tr");
+      [dShort(t.entryT)+" at "+fmtPx(t.entryPx), t.open?"Still holding":dShort(t.exitT)+" at "+fmtPx(t.exitPx), pctTxt(t.ret)].forEach((v,i)=>{ const td=document.createElement("td"); td.textContent=v; if(i===2) td.className=t.ret>=0?"up":"dn"; tr.append(td); });
+      return tr; });
+    const cap=document.createElement("caption"); cap.className="msg"; cap.style.textAlign="left"; cap.style.paddingBottom="6px"; cap.textContent=r.trades.length>8?`Last 8 of ${r.trades.length} trades`:"Trades";
+    $("btTrades").replaceChildren(cap,head,...rows);
+  }
+  drawEquity(r);
+}
+function drawEquity(r){
+  const svg=$("btChart"), W=Math.max(300,$("btBox").clientWidth), H=260, m={l:6,r:72,t:12,b:24};
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`); svg.style.height=H+"px";
+  const A=r.curve, B=r.bench, all=[...A,...B].map(p=>p.v);
+  let lo=Math.min(...all), hi=Math.max(...all); const pad=(hi-lo)*0.08||hi*0.02||1; lo=Math.max(0,lo-pad); hi+=pad;
+  const t0=A[0].t, t1=A[A.length-1].t, x=t=>m.l+(t-t0)/Math.max(1,t1-t0)*(W-m.l-m.r), y=v=>m.t+(1-(v-lo)/(hi-lo))*(H-m.t-m.b);
+  const span=hi-lo, step0=span/4, mag=Math.pow(10,Math.floor(Math.log10(step0))), step=[1,2,2.5,5,10].map(f=>f*mag).find(s=>s>=step0);
+  let g=""; for(let v=Math.ceil(lo/step)*step; v<=hi; v+=step){ const yy=y(v).toFixed(1);
+    g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${W-m.r+8}" y="${+yy+4}">${usd(v)}</text>`; }
+  const nx=W<500?3:5; for(let k=0;k<nx;k++){ const t=t0+(t1-t0)*k/(nx-1), anchor=k===0?"start":k===nx-1?"end":"middle";
+    g+=`<text x="${x(t).toFixed(1)}" y="${H-6}" text-anchor="${anchor}">${new Date(t).toLocaleDateString("en-US",{month:"short",year:"2-digit"})}</text>`; }
+  const line=pts=>pts.map(p=>`${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
+  const bStyle = r.kind==="dca" ? `stroke="var(--muted)" stroke-width="1.4"` : `stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="5 4"`;
+  svg.innerHTML=`${g}<polyline points="${line(B)}" fill="none" ${bStyle}/>
+    <polygon points="${x(t0).toFixed(1)},${H-m.b} ${line(A)} ${x(t1).toFixed(1)},${H-m.b}" fill="var(--accent)" opacity=".1"/>
+    <polyline points="${line(A)}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="${x(t1).toFixed(1)}" cy="${y(A[A.length-1].v).toFixed(1)}" r="3.5" fill="var(--accent)"/>`;
+}
 
 // ---------- Start ----------
 renderBoard(); renderAlerts(); requestAnimationFrame(paint);
