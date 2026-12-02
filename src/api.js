@@ -11,6 +11,7 @@
 //   GET /api/crypto?symbols=BTC/USD,…   live crypto snapshots (Alpaca)
 //   GET /api/asset?symbol=A|BTC/USD     confirm a symbol exists, get its name
 //   GET /api/news?symbols=A|BTCUSD      latest headlines (Alpaca / Benzinga)
+//   GET /api/indexes                    S&P 500 / Dow / Nasdaq-100 calibration (FRED + Alpaca)
 //   GET /api/quote?symbol=A             latest quote for OTC stocks (Twelve Data)
 //   GET /api/td?symbol=A&interval=…     long-range history (Twelve Data)
 
@@ -53,10 +54,43 @@ function list(raw, test, max) {
   return [...new Set((raw ?? "").toUpperCase().split(",").filter((s) => test.test(s)))].slice(0, max);
 }
 
+// Index points without a paid index feed: each index's official daily close
+// (FRED) divided by its tracking ETF's close on the same day gives a ratio.
+// Live ETF price x ratio = live index level (ETFs track their index tightly).
+const INDEXES = [
+  { code: "SPX", fred: "SP500", etf: "SPY" },
+  { code: "DJI", fred: "DJIA", etf: "DIA" },
+  { code: "NDX", fred: "NASDAQ100", etf: "QQQ" },
+];
+let indexMemo = null; // per-isolate cache; edge caching doesn't apply on workers.dev
+async function indexCalibration(fredKey, alpHeaders) {
+  if (indexMemo && Date.now() - indexMemo.at < 3 * 3600e3) return indexMemo.data;
+  const start = new Date(Date.now() - 21 * 864e5).toISOString().slice(0, 10);
+  const series = await Promise.all(INDEXES.map((ix) =>
+    fetch("https://api.stlouisfed.org/fred/series/observations?" + new URLSearchParams({
+      series_id: ix.fred, api_key: fredKey, file_type: "json", observation_start: start, sort_order: "desc", limit: "15",
+    })).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+  const bars = await fetch(`${ALP}/v2/stocks/bars?` + new URLSearchParams({
+    symbols: INDEXES.map((ix) => ix.etf).join(","), timeframe: "1Day", start: start + "T00:00:00Z",
+    end: new Date(Date.now() - 16 * 60e3).toISOString(), feed: "sip", adjustment: "raw", limit: "1000",
+  }), { headers: alpHeaders }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const out = {};
+  INDEXES.forEach((ix, i) => {
+    const official = new Map();
+    for (const o of series[i]?.observations ?? []) { const v = parseFloat(o.value); if (isFinite(v) && v > 0) official.set(o.date, v); }
+    const etfClose = new Map();
+    for (const b of bars?.bars?.[ix.etf] ?? []) etfClose.set(String(b.t).slice(0, 10), b.c); // daily bars are stamped at midnight ET
+    const date = [...official.keys()].filter((d) => etfClose.has(d)).sort().pop();
+    if (date) out[ix.code] = { etf: ix.etf, date, close: official.get(date), ratio: official.get(date) / etfClose.get(date) };
+  });
+  if (Object.keys(out).length) indexMemo = { at: Date.now(), data: out };
+  return out;
+}
+
 /**
  * Handle one API request.
  * @param {Request} request
- * @param {{ALPACA_KEY_ID?: string, ALPACA_SECRET?: string, TWELVEDATA_KEY?: string}} env
+ * @param {{ALPACA_KEY_ID?: string, ALPACA_SECRET?: string, TWELVEDATA_KEY?: string, FRED_KEY?: string}} env
  * @param {string} route  the path segment after /api/
  * @returns {Promise<Response>}
  */
@@ -67,12 +101,13 @@ export async function handleApi(request, env, route) {
   const keyId = env.ALPACA_KEY_ID?.trim();
   const secret = env.ALPACA_SECRET?.trim();
   const tdKey = env.TWELVEDATA_KEY?.trim();
+  const fredKey = env.FRED_KEY?.trim();
   const hasAlpaca = !!(keyId && secret);
   const alpHeaders = { "APCA-API-KEY-ID": keyId ?? "", "APCA-API-SECRET-KEY": secret ?? "" };
 
   switch (route) {
     case "health":
-      return json({ alpaca: hasAlpaca, td: !!tdKey }, 200, noStore);
+      return json({ alpaca: hasAlpaca, td: !!tdKey, indexes: !!fredKey }, 200, noStore);
 
     case "snapshots": {
       if (!hasAlpaca) return fail("Live prices aren't set up on this site yet.", 503);
@@ -123,6 +158,13 @@ export async function handleApi(request, env, route) {
       const limit = Math.min(20, Math.max(1, parseInt(q.get("limit") ?? "10", 10) || 10));
       const res = await fetch(`${ALP}/v1beta1/news?` + new URLSearchParams({ symbols: symbols.join(","), limit: String(limit), sort: "desc" }), { headers: alpHeaders });
       return relay(res, 300);
+    }
+
+    case "indexes": {
+      if (!fredKey || !hasAlpaca) return fail("Index points aren't set up on this site yet.", 503);
+      const data = await indexCalibration(fredKey, alpHeaders);
+      if (!Object.keys(data).length) return fail("Index data is temporarily unavailable.", 502);
+      return json(data, 200, cached(3 * 3600));
     }
 
     case "quote": {
