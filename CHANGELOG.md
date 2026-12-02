@@ -3,6 +3,16 @@
 All notable changes to STOCK Watch are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/).
 
+## [1.9.0] - 2026-12-02
+
+### Added
+- **Real index points.** The market strip now shows the S&P 500, Dow Jones and Nasdaq-100 in index points instead of ETF prices. Each index's latest official close (FRED, St. Louis Fed, free key) is paired with its ETF's close on the same day, and the live ETF price is converted with that ratio, so the level updates in real time on free data. Hover a tile for the official close and its date.
+- API: `/api/indexes` route returning the calibration, cached for 3 hours; `/api/health` reports whether index points are set up.
+
+### Changed
+- The S&P 500 tile tracks SPY instead of VOO (most traded S&P 500 ETF, so the tightest live tracking).
+- Without a `FRED_KEY` secret the strip keeps showing ETF prices, as before.
+
 ## [1.8.0] - 2026-12-01
 
 ### Added
@@ -86,6 +96,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Netlify Function proxy that keeps API keys on the server so anyone with the link gets live data.
 - Light and dark themes and a phone layout.
 
+[1.9.0]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v1.6.0...v1.7.0

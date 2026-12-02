@@ -437,14 +437,14 @@ footer{margin-top:28px;font-size:11px;color:var(--muted);max-width:75ch;display:
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <footer>
-  <span>Stocks and ETFs: Alpaca (IEX real-time trades; consolidated history back to 2016), refreshed every 5 s while this page is in view during market hours, every 30 s in a background tab and every 5 min when the market is closed. Crypto: Alpaca, every 5 s (30 s in the background). OTC stocks and pre-2016 history: Twelve Data. News: Benzinga via Alpaca. Backtests use daily closing prices. Market strip tracks the Nasdaq-100, Dow and S&amp;P 500 through QQQ, DIA and VOO. Prices outside regular hours reflect the last trade.</span>
+  <span>Stocks and ETFs: Alpaca (IEX real-time trades; consolidated history back to 2016), refreshed every 5 s while this page is in view during market hours, every 30 s in a background tab and every 5 min when the market is closed. Crypto: Alpaca, every 5 s (30 s in the background). OTC stocks and pre-2016 history: Twelve Data. News: Benzinga via Alpaca. Backtests use daily closing prices. Market strip shows Nasdaq-100, Dow and S&amp;P 500 index points: the latest official close (FRED, St. Louis Fed) moved live with QQQ, DIA and SPY. Prices outside regular hours reflect the last trade.</span>
   <span>Your board, categories and alerts are stored in this browser only. Not investment advice. <span id="verFoot"></span></span>
 </footer>
 
 <script src="vendor/sortable.min.js"></script>
 <script>
 "use strict";
-const VERSION = "1.8.0";
+const VERSION = "1.9.0";
 // ===== YOUR KEYS (only for opening this file locally) ================
 // The hosted site uses keys stored on Netlify. To run this file from your
 // computer instead, paste keys here or into the fields at the top of the page.
@@ -457,9 +457,9 @@ const CONFIG = {
 
 // ---------- Fixed data ----------
 const BENCH = [
- {key:"QQQ",label:"Nasdaq-100",sub:"via QQQ",name:"Invesco QQQ Trust"},
- {key:"DIA",label:"Dow Jones",sub:"via DIA",name:"SPDR Dow Jones Industrial Average ETF"},
- {key:"VOO",label:"S&P 500",sub:"via VOO",name:"Vanguard S&P 500 ETF"}
+ {key:"QQQ",idx:"NDX",label:"Nasdaq-100",sub:"via QQQ",name:"Invesco QQQ Trust"},
+ {key:"DIA",idx:"DJI",label:"Dow Jones",sub:"via DIA",name:"SPDR Dow Jones Industrial Average ETF"},
+ {key:"SPY",idx:"SPX",label:"S&P 500",sub:"via SPY",name:"SPDR S&P 500 ETF Trust"}
 ];
 const QUICK = [["AAPL","stock"],["NVDA","stock"],["MSFT","stock"],["TSLA","stock"],["AMZN","stock"],["GOOGL","stock"],["BTC","crypto"],["ETH","crypto"],["SOL","crypto"]];
 const COIN_NAMES = {BTC:"Bitcoin",ETH:"Ethereum",SOL:"Solana",XRP:"XRP",DOGE:"Dogecoin",LTC:"Litecoin",AVAX:"Avalanche",LINK:"Chainlink",DOT:"Polkadot",ADA:"Cardano",UNI:"Uniswap",SHIB:"Shiba Inu",BCH:"Bitcoin Cash",AAVE:"Aave",USDC:"USD Coin",USDT:"Tether",PEPE:"Pepe",XTZ:"Tezos",SUSHI:"SushiSwap",GRT:"The Graph",CRV:"Curve",MKR:"Maker",BAT:"Basic Attention Token",YFI:"yearn.finance"};
@@ -579,7 +579,7 @@ function toast(title,text,{kind="",actions=[],sticky=false}={}){
 const benchEls={};
 $("bench").innerHTML = BENCH.map(b=>`<div class="btile" id="b-${b.key}" tabindex="0" role="button" aria-label="${b.label} price history"><div class="lbl"><b>${b.label}</b><span>${b.sub}</span></div>
   <div class="row"><span class="px">—</span><span class="chg fl">—</span></div><svg viewBox="0 0 200 34" preserveAspectRatio="none"></svg></div>`).join("");
-BENCH.forEach(b=>{ const el=$("b-"+b.key); benchEls[b.key]={px:el.querySelector(".px"),chg:el.querySelector(".chg"),svg:el.querySelector("svg")};
+BENCH.forEach(b=>{ const el=$("b-"+b.key); benchEls[b.key]={px:el.querySelector(".px"),chg:el.querySelector(".chg"),svg:el.querySelector("svg"),sub:el.querySelector(".lbl span")};
   el.addEventListener("click",()=>openSheet(b.key));
   el.addEventListener("keydown",ev=>{ if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();openSheet(b.key);} }); });
 
@@ -702,7 +702,8 @@ function paint(){
     }
     s.flash=0;
     const b=benchEls[s.key];
-    if(b){ b.px.textContent=fmtPx(s.price); b.chg.textContent=p==null?"—":(p>0?"+":"")+p.toFixed(2)+"%"; b.chg.className="chg "+c; spark(b.svg,s.spark,s.prev,c); }
+    if(b){ const k=INDEX_RATIO[s.key]; // index points = live ETF price x (official index close / ETF close)
+      b.px.textContent = k && s.price!=null ? (s.price*k).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}) : fmtPx(s.price); b.chg.textContent=p==null?"—":(p>0?"+":"")+p.toFixed(2)+"%"; b.chg.className="chg "+c; spark(b.svg,s.spark,s.prev,c); }
     checkAlerts(s);
     if(cur.sym===s.key) updateSheetPrice();
   }
@@ -740,9 +741,18 @@ $("showKeys").addEventListener("click",e=>{ const on=e.currentTarget.getAttribut
   e.currentTarget.setAttribute("aria-pressed",on); e.currentTarget.textContent=on?"Hide":"Show";
   ["alpId","alpSec","tdKeyInput"].forEach(id=>$(id).type=on?"text":"password"); });
 async function detectProxy(){ if(!onHttp) return;
-  try{ const r=await fetch("/api/health",{cache:"no-store"}); if(r.ok){ const j=await r.json(); PROXY={alpaca:!!j.alpaca,td:!!j.td}; } }catch(e){} }
+  try{ const r=await fetch("/api/health",{cache:"no-store"}); if(r.ok){ const j=await r.json(); PROXY={alpaca:!!j.alpaca,td:!!j.td,indexes:!!j.indexes}; } }catch(e){} }
 const ownAlp=()=>!!(alpId&&alpSec);
 const useProxy=()=>PROXY.alpaca;
+// Real index points: the server pairs each index's official close (FRED) with its ETF's close.
+const INDEX_RATIO={};
+async function loadIndexes(){ if(!PROXY.indexes) return;
+  try{ const r=await fetch("/api/indexes"); if(!r.ok) return; const j=await r.json();
+    BENCH.forEach(b=>{ const x=j[b.idx]; if(!x||!(x.ratio>0)||x.etf!==b.key) return;
+      INDEX_RATIO[b.key]=x.ratio; const e=benchEls[b.key];
+      e.sub.textContent="pts · live via "+b.key; e.sub.title=`Official close ${x.close.toLocaleString("en-US")} on ${x.date} (FRED), moved live with ${b.key}`;
+      const st=S.get(b.key); if(st) st.dirty=true; });
+  }catch(e){} }
 const hasAlp=()=>ownAlp()||PROXY.alpaca;
 function feed(state,txt){ $("feedPill").className="pill "+state; $("feedTxt").textContent=txt; }
 
@@ -1520,6 +1530,7 @@ function drawEquity(r){
 // ---------- Start ----------
 renderBoard(); renderAlerts(); requestAnimationFrame(paint);
 detectProxy().then(()=>{
+  loadIndexes(); setInterval(loadIndexes,3*3600e3);
   if(PROXY.alpaca){ $("keyForm").hidden=true; alpId=alpSec=""; if(PROXY.td) tdKey="";
     ["mw.alpacaId","mw.alpacaSecret","mw.twelvedata"].forEach(k=>store.del(k)); }
   else $("keyForm").hidden=false;

@@ -8,6 +8,7 @@ export default async (req: Request, context: Context) =>
     ALPACA_KEY_ID: Netlify.env.get("ALPACA_KEY_ID"),
     ALPACA_SECRET: Netlify.env.get("ALPACA_SECRET"),
     TWELVEDATA_KEY: Netlify.env.get("TWELVEDATA_KEY"),
+    FRED_KEY: Netlify.env.get("FRED_KEY"),
   }, context.params.route)
 
 export const config: Config = { path: "/api/:route" }

@@ -2,7 +2,7 @@
 
 # STOCK Watch
 
-[![Version](https://img.shields.io/badge/version-1.8.0-2f6fd6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.0-2f6fd6)](CHANGELOG.md)
 [![Cloudflare Workers](https://img.shields.io/badge/hosted%20on-Cloudflare%20Workers-f38020)](https://developers.cloudflare.com/workers/)
 
 A live market board you build yourself. Add the stocks, ETFs and crypto you care about, group them into your own categories, arrange them by dragging, and set price alerts in both directions.
@@ -24,7 +24,7 @@ Every visitor starts with an empty board. Boards, categories and alerts are save
 - **Price history.** Open any card for an interactive chart with **1D, 5D, 1M, 6M, YTD, 5Y and Lifetime** ranges, a hover tooltip, and range stats.
 - **Backtesting.** Open any card and choose **Backtest** to test a trading rule on its daily prices over 1, 3 or 5 years or all available history. Built-in strategies: moving-average crossover (for example the 50/200 "golden cross"), RSI oversold/overbought, breakout to new highs, and monthly investing. Each result is compared with simply buying and holding, with total and yearly return, worst drop, number of trades, win rate, time invested, an approximate Sharpe ratio, an equity chart and recent trades. Settings and a per-trade cost are adjustable. Runs in the browser with no extra API keys.
 - **News.** The **News** view on each card lists recent headlines for that stock or coin from Benzinga, with source and age, linking to the full articles.
-- **Market strip.** Nasdaq-100, Dow Jones and S&P 500, tracked through QQQ, DIA and VOO.
+- **Market strip.** Nasdaq-100, Dow Jones and S&P 500 in real index points: the latest official close from FRED, moved live with QQQ, DIA and SPY. Falls back to the ETF prices if `FRED_KEY` isn't set.
 - **Sorting and search.** Keep your own order, or sort by biggest losers, biggest gainers, price or symbol, and filter by name.
 - **Light and dark themes**, following the visitor's system setting, and a layout that works on phones.
 
@@ -70,6 +70,7 @@ Array order is display order. Stocks added with v1.1's "Add stock" (`sw.custom`)
 | News headlines | Alpaca News API (Benzinga) | Included with the free Alpaca key |
 | Backtest prices | Alpaca daily bars (crypto from Alpaca's public feed; OTC from Twelve Data) | Same keys as the charts |
 | OTC stock quotes | Twelve Data | Free plan: 8 requests/min, 800/day |
+| Index closes (S&P 500, Dow, Nasdaq-100) | FRED, St. Louis Fed | Free key; refreshed every 3 hours and converted to live points through each index's ETF |
 | Lifetime history before 2016 | Twelve Data | Same limits |
 
 ## Project structure
@@ -112,6 +113,7 @@ STOCK-WATCH/
 | `ALPACA_KEY_ID` | Alpaca Key ID (starts with `PK`) |
 | `ALPACA_SECRET` | Alpaca Secret |
 | `TWELVEDATA_KEY` | Twelve Data API key (optional) |
+| `FRED_KEY` | FRED API key for index points (optional; free at fredaccount.stlouisfed.org/apikeys) |
 
 4. Every push to `main` deploys automatically. Check the setup at `https://<your-worker>.workers.dev/api/health`, which should return `{"alpaca":true,"td":true}`.
 
@@ -173,6 +175,7 @@ Open `public/index.html` in a browser, paste your keys into the fields at the to
 - Free live stock data comes from one exchange (IEX), so prices can differ by a few cents from the full market price.
 - Alpaca history begins in 2016 (2021 for crypto); Twelve Data fills in older Lifetime data.
 - Prices outside regular trading hours reflect the last trade.
+- Index points are estimated from each index's ETF (official close × live ETF move). They usually land within a few points of the real index; on an ETF's ex-dividend day they can read about 0.3% low until FRED publishes that day's close.
 
 ## Disclaimer
 
