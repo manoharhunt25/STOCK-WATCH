@@ -148,7 +148,7 @@ const downUntil = {}; // a source that just failed is skipped for a few minutes 
 export function resetNewsState() { for (const k in downUntil) delete downUntil[k]; newsMemo.clear(); }
 async function getRss(name, url) {
   if (downUntil[name] > Date.now()) throw new Error(`${name} skipped`);
-  const res = await fetch(url, { signal: AbortSignal.timeout(4000), headers: { "User-Agent": BROWSER_UA, Accept: "application/rss+xml, application/xml;q=0.9, */*;q=0.5", "Accept-Language": "en-US,en;q=0.8" } });
+  const res = await fetch(url, { signal: AbortSignal.timeout(name === "google" ? 2500 : 4000), headers: { "User-Agent": BROWSER_UA, Accept: "application/rss+xml, application/xml;q=0.9, */*;q=0.5", "Accept-Language": "en-US,en;q=0.8" } });
   if (!res.ok) { if (res.status === 429 || res.status >= 500) downUntil[name] = Date.now() + 5 * 60e3; throw new Error(`${name} ${res.status}`); }
   const text = await res.text();
   if (!text.includes("<rss") && !text.includes("<channel")) throw new Error(`${name} non-rss`);
