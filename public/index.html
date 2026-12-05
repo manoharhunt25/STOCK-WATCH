@@ -420,7 +420,7 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
     <div class="view" id="vNews" hidden>
       <div class="sh-msg" id="newsMsg">Loading headlines…</div>
       <ul class="news" id="newsList"></ul>
-      <p class="sh-src" id="newsSrc">Headlines from Reuters, Bloomberg, CNBC, The Wall Street Journal and other major outlets, found through Google News. Links open the original article in a new tab.</p>
+      <p class="sh-src" id="newsSrc">Headlines from Reuters, Bloomberg, CNBC, The Wall Street Journal and other major outlets. Links open the original article in a new tab.</p>
     </div>
     <div class="panels">
       <div class="panel">
@@ -488,7 +488,7 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <footer>
-  <span>Stocks and ETFs: Alpaca (IEX real-time trades; consolidated history back to 2016), refreshed every 5 s while this page is in view during market hours, every 30 s in a background tab and every 5 min when the market is closed. Crypto: Alpaca, every 5 s (30 s in the background). OTC stocks and pre-2016 history: Twelve Data. News: major outlets (Reuters, Bloomberg, CNBC, WSJ and others) through Google News, with Alpaca as a fallback. Logos: Financial Modeling Prep. Backtests use daily closing prices. Market strip shows Nasdaq-100, Dow and S&amp;P 500 index points: the latest official close (FRED, St. Louis Fed) moved live with QQQ, DIA and SPY. Prices outside regular hours reflect the last trade.</span>
+  <span>Stocks and ETFs: Alpaca (IEX real-time trades; consolidated history back to 2016), refreshed every 5 s while this page is in view during market hours, every 30 s in a background tab and every 5 min when the market is closed. Crypto: Alpaca, every 5 s (30 s in the background). OTC stocks and pre-2016 history: Twelve Data. News: major outlets (Reuters, Bloomberg, CNBC, WSJ and others) through Google News or Bing News, then Yahoo Finance and Alpaca as fallbacks. Logos: Financial Modeling Prep. Backtests use daily closing prices. Market strip shows Nasdaq-100, Dow and S&amp;P 500 index points: the latest official close (FRED, St. Louis Fed) moved live with QQQ, DIA and SPY. Prices outside regular hours reflect the last trade.</span>
   <span>Your board, categories and alerts are stored in this browser only. Not investment advice. <span id="verFoot"></span></span>
 </footer>
 
@@ -1431,9 +1431,11 @@ function outletMark(src){ const k=String(src||"").toLowerCase().trim(), bare=k.r
   const el=document.createElement("span"); el.className="outlet"; el.style.setProperty("--av",c); el.textContent=t; el.setAttribute("aria-hidden","true"); return el; }
 function renderNews(items){
   const list=$("newsList"), msg=$("newsMsg");
+  const via={google:"Google News",bing:"Bing News",yahoo:"Yahoo Finance"}[items.provider];
   $("newsSrc").textContent = items.provider==="alpaca"
     ? "Major outlets had nothing recent on this symbol, so these headlines come from Alpaca's news feed. Links open the original article in a new tab."
-    : "Headlines from Reuters, Bloomberg, CNBC, The Wall Street Journal and other major outlets, found through Google News. Links open the original article in a new tab.";
+    : items.provider==="yahoo" ? "Headlines from Yahoo Finance's feed for this symbol. Links open the original article in a new tab."
+    : "Headlines from Reuters, Bloomberg, CNBC, The Wall Street Journal and other major outlets"+(via?", found through "+via:"")+". Links open the original article in a new tab.";
   const safe=items.filter(n=>n&&n.headline&&/^https?:\/\//i.test(n.url||""));
   if(!safe.length){ list.replaceChildren(); msg.hidden=false; msg.textContent="No recent headlines for "+symOf(cur.sym)+" from major outlets."; return; }
   msg.hidden=true;
