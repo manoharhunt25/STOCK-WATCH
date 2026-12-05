@@ -10,7 +10,8 @@
 //   GET /api/bars?symbol=A&timeframe=…  stock history (Alpaca, consolidated feed)
 //   GET /api/crypto?symbols=BTC/USD,…   live crypto snapshots (Alpaca)
 //   GET /api/asset?symbol=A|BTC/USD     confirm a symbol exists, get its name
-//   GET /api/news?symbols=A|BTCUSD      latest headlines (Alpaca / Benzinga)
+//   GET /api/news?symbol=A&name=Apple   headlines from major outlets (Google News), Alpaca as fallback
+//   GET /api/logo?symbol=A|BTC/USD      company / coin logo (PNG, cached a week)
 //   GET /api/indexes                    S&P 500 / Dow / Nasdaq-100 calibration (FRED + Alpaca)
 //   GET /api/quote?symbol=A             latest quote for OTC stocks (Twelve Data)
 //   GET /api/td?symbol=A&interval=…     long-range history (Twelve Data)
@@ -87,6 +88,66 @@ async function indexCalibration(fredKey, alpHeaders) {
   return out;
 }
 
+// Live snapshots shared between visitors, per symbol (per-isolate memory)
+const snapMemo = new Map();
+const SNAP_TTL = 3000;
+
+// ---------- News from established outlets ----------
+// Google News search, limited to these sites, then sorted newest first.
+const NEWS_SITES = [
+  "reuters.com", "bloomberg.com", "wsj.com", "ft.com", "cnbc.com", "marketwatch.com", "barrons.com",
+  "apnews.com", "finance.yahoo.com", "investors.com", "morningstar.com", "fortune.com", "forbes.com",
+  "businessinsider.com", "nytimes.com", "axios.com", "techcrunch.com", "fool.com", "nasdaq.com",
+  "coindesk.com", "theblock.co", "decrypt.co",
+];
+const newsMemo = new Map(); // per-isolate, 10 minutes
+const decodeXml = (t) => t.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+  .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+  .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/&amp;/g, "&");
+const tag = (x, name) => { const m = x.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`)); return m ? decodeXml(m[1]).trim() : ""; };
+/** Company name as people search it: "Apple Inc." -> "Apple". */
+export function searchName(raw) {
+  return String(raw ?? "").replace(/[^A-Za-z0-9 .&'-]/g, " ")
+    .replace(/\b(incorporated|inc|corporation|corp|company|co|holdings?|group|ltd|limited|plc|n\.?v|s\.?a|ag|se|class [a-c]|common stock|the)\b\.?/gi, " ")
+    .replace(/[\s.,-]+$/g, "").replace(/\s+/g, " ").trim().slice(0, 50);
+}
+/** Parse a Google News RSS document into the app's news item shape. */
+export function parseGoogleNews(xml) {
+  const out = [];
+  for (const chunk of String(xml).split("<item>").slice(1)) {
+    const item = chunk.split("</item>")[0];
+    const source = tag(item, "source"), srcUrl = (item.match(/<source url="([^"]+)"/) || [])[1] || "";
+    let headline = tag(item, "title");
+    if (source && headline.endsWith(" - " + source)) headline = headline.slice(0, -(source.length + 3));
+    const url = tag(item, "link"), when = Date.parse(tag(item, "pubDate"));
+    if (!headline || !/^https:\/\//.test(url)) continue;
+    out.push({ headline, url, source: source.replace(/\.com$/, ""), site: srcUrl.replace(/^https?:\/\/(www\.)?/, ""), created_at: isFinite(when) ? new Date(when).toISOString() : null, summary: "" });
+  }
+  return out;
+}
+async function googleNews(terms, days) {
+  const query = `${terms} when:${days}d (${NEWS_SITES.map((d) => "site:" + d).join(" OR ")})`;
+  const res = await fetch("https://news.google.com/rss/search?" + new URLSearchParams({ q: query, hl: "en-US", gl: "US", ceid: "US:en" }), {
+    headers: { "User-Agent": "Mozilla/5.0 (compatible; StockWatch/2.0; +https://github.com/manoharhunt25/STOCK-WATCH)", Accept: "application/rss+xml, application/xml" },
+  });
+  if (!res.ok) throw new Error("google " + res.status);
+  return parseGoogleNews(await res.text());
+}
+async function majorNews(symbol, name, isCrypto, limit) {
+  const key = `${symbol}|${name}|${limit}`, hit = newsMemo.get(key);
+  if (hit && Date.now() - hit.at < 10 * 60e3) return hit.items;
+  // Quote the name and ticker so "Apple" doesn't match fruit stories; coins search by name alone.
+  const terms = isCrypto ? `"${name || symbol}"` : name && name.toUpperCase() !== symbol ? `("${name}" OR "${symbol} stock")` : `"${symbol} stock"`;
+  let items = await googleNews(terms, 7);
+  if (items.length < 4) items = await googleNews(terms, 30); // smaller companies get less coverage
+  const seen = new Set();
+  items = items.filter((n) => { const k = n.headline.toLowerCase(); return !seen.has(k) && seen.add(k); })
+    .sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0)).slice(0, limit);
+  newsMemo.set(key, { at: Date.now(), items });
+  if (newsMemo.size > 300) newsMemo.delete(newsMemo.keys().next().value);
+  return items;
+}
+
 /**
  * Handle one API request.
  * @param {Request} request
@@ -113,8 +174,26 @@ export async function handleApi(request, env, route) {
       if (!hasAlpaca) return fail("Live prices aren't set up on this site yet.", 503);
       const symbols = list(q.get("symbols"), TICKER, MAX_STOCKS);
       if (!symbols.length) return fail("No valid symbols requested.", 400);
-      const res = await fetch(`${ALP}/v2/stocks/snapshots?` + new URLSearchParams({ symbols: symbols.join(","), feed: "iex" }), { headers: alpHeaders });
-      return relay(res, 3);
+      // Per-symbol sharing: snapshots fetched in the last 3 s (by any visitor this
+      // Worker instance served) are reused; only the rest are asked of Alpaca, in one call.
+      const now = Date.now(), out = {}, misses = [];
+      for (const s of symbols) {
+        const m = snapMemo.get(s);
+        if (m && now - m.at < SNAP_TTL) { if (m.data) out[s] = m.data; } else misses.push(s);
+      }
+      if (misses.length) {
+        const res = await fetch(`${ALP}/v2/stocks/snapshots?` + new URLSearchParams({ symbols: misses.join(","), feed: "iex" }), { headers: alpHeaders });
+        if (!res.ok) return relay(res, 3);
+        const j = await res.json();
+        const map = j.snapshots ?? j;
+        for (const s of misses) {
+          const data = map[s] ?? null; // remember unknown symbols too, so they aren't re-asked every poll
+          snapMemo.delete(s); snapMemo.set(s, { at: now, data });
+          if (data) out[s] = data;
+        }
+        while (snapMemo.size > 3000) snapMemo.delete(snapMemo.keys().next().value);
+      }
+      return json(out, 200, { ...cached(3), "X-Cache-Shared": String(symbols.length - misses.length) });
     }
 
     case "bars": {
@@ -151,13 +230,40 @@ export async function handleApi(request, env, route) {
     }
 
     case "news": {
-      if (!hasAlpaca) return fail("News isn't set up on this site yet.", 503);
-      // Stock tickers, or crypto written without the slash (BTCUSD), as Alpaca's news API expects
-      const symbols = list(q.get("symbols"), /^[A-Z][A-Z0-9.]{0,13}$/, 10);
-      if (!symbols.length) return fail("No valid symbols requested.", 400);
-      const limit = Math.min(20, Math.max(1, parseInt(q.get("limit") ?? "10", 10) || 10));
-      const res = await fetch(`${ALP}/v1beta1/news?` + new URLSearchParams({ symbols: symbols.join(","), limit: String(limit), sort: "desc" }), { headers: alpHeaders });
-      return relay(res, 300);
+      // symbol: a stock ticker or a coin pair (BTC/USD). "symbols" is the v1.x name, still accepted.
+      const raw = (q.get("symbol") ?? q.get("symbols") ?? "").toUpperCase().split(",")[0];
+      const isCrypto = PAIR.test(raw);
+      if (!isCrypto && !TICKER.test(raw)) return fail("No valid symbol requested.", 400);
+      const symbol = isCrypto ? raw.split("/")[0] : raw;
+      const name = searchName(q.get("name"));
+      const limit = Math.min(20, Math.max(1, parseInt(q.get("limit") ?? "12", 10) || 12));
+      try {
+        const items = await majorNews(symbol, name, isCrypto, limit);
+        if (items.length) return json({ provider: "google", news: items }, 200, cached(600));
+      } catch (e) { /* fall through to Alpaca */ }
+      if (!hasAlpaca) return json({ provider: "none", news: [] }, 200, cached(300));
+      const res = await fetch(`${ALP}/v1beta1/news?` + new URLSearchParams({ symbols: isCrypto ? symbol + "USD" : symbol, limit: String(limit), sort: "desc" }), { headers: alpHeaders });
+      if (!res.ok) return json({ provider: "none", news: [] }, 200, cached(120));
+      const j = await res.json().catch(() => ({}));
+      return json({ provider: "alpaca", news: (j.news ?? []).slice(0, limit) }, 200, cached(300));
+    }
+
+    case "logo": {
+      // Logos come from Financial Modeling Prep's public image set (no key). Only
+      // raster images are passed on, never SVG, so nothing scriptable is served.
+      const raw = (q.get("symbol") ?? "").toUpperCase();
+      const file = PAIR.test(raw) ? raw.replace("/", "") : TICKER.test(raw) ? raw : null;
+      if (!file) return fail("No valid symbol requested.", 400);
+      const res = await fetch(`https://financialmodelingprep.com/image-stock/${encodeURIComponent(file)}.png`).catch(() => null);
+      const type = res?.headers.get("content-type") ?? "";
+      if (!res?.ok || !/^image\/(png|jpeg|webp|gif)$/.test(type.split(";")[0].trim())) {
+        return new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=86400, s-maxage=86400", ...SECURITY } });
+      }
+      const body = await res.arrayBuffer();
+      if (body.byteLength > 512 * 1024) return fail("Logo too large.", 502);
+      return new Response(body, { status: 200, headers: {
+        "content-type": type.split(";")[0].trim(), "Cache-Control": "public, max-age=604800, s-maxage=604800",
+        "Content-Security-Policy": "default-src 'none'", ...SECURITY } });
     }
 
     case "indexes": {
