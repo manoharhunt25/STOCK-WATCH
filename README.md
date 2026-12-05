@@ -23,7 +23,7 @@ Every visitor starts with an empty board. Boards, categories and alerts are save
 - **Live prices, light on requests.** While the page is in view during market hours, stocks refresh every 5 seconds and crypto every 5 seconds. In a background tab both slow to every 30 seconds, and when the market is closed stocks refresh every 5 minutes. Crypto comes straight from Alpaca's public feed, so it costs the server nothing. OTC stocks refresh every 2 minutes during market hours.
 - **Price history.** Open any card for an interactive chart with **1D, 5D, 1M, 6M, YTD, 5Y and Lifetime** ranges, a hover tooltip, and range stats.
 - **Backtesting.** Open any card and choose **Backtest** to test a trading rule on its daily prices over 1, 3 or 5 years or all available history. Built-in strategies: moving-average crossover (for example the 50/200 "golden cross"), RSI oversold/overbought, breakout to new highs, and monthly investing. Each result is compared with simply buying and holding, with total and yearly return, worst drop, number of trades, win rate, time invested, an approximate Sharpe ratio, an equity chart and recent trades. Settings and a per-trade cost are adjustable. Runs in the browser with no extra API keys.
-- **News from major outlets.** The **News** view on each card lists the latest headlines about that company or coin from established outlets (Reuters, Bloomberg, CNBC, The Wall Street Journal, Financial Times, MarketWatch, Barron's, AP and others), found through Google News, with outlet and age. If those outlets have nothing recent, it falls back to Alpaca's news feed and says so.
+- **News from major outlets.** The **News** view on each card lists the latest headlines about that company or coin from established outlets (Reuters, Bloomberg, CNBC, The Wall Street Journal, Financial Times, MarketWatch, Barron's, AP and others), searched through Google News and Bing News (plus Yahoo Finance's feed for the ticker), with outlet and age. Only stories that name the company, coin or ticker are shown. If those outlets have nothing recent, it falls back to Alpaca's news feed and says so.
 - **Company logos.** Every card and detail view shows the company or coin logo; symbols without one get a coloured initials badge.
 - **Freshness at a glance.** Each card shows how old its last trade is ("3m ago") once a quote is more than a minute old while its market is open, and the live dot turns amber after 5 minutes without trades.
 - **Market strip.** Nasdaq-100, Dow Jones and S&P 500 in real index points: the latest official close from FRED, moved live with QQQ, DIA and SPY. Falls back to the ETF prices if `FRED_KEY` isn't set.
@@ -72,7 +72,7 @@ Array order is display order. Stocks added with v1.1's "Add stock" (`sw.custom`)
 | Stock history | Alpaca (consolidated feed) | Free plan allows data older than 15 minutes; back to 2016 |
 | Crypto prices and history | Alpaca crypto | Any X/USD pair Alpaca lists |
 | Symbol lookup | Alpaca assets API | Confirms a ticker and returns its name and exchange |
-| News headlines | Google News search limited to major outlets; Alpaca News as fallback | No key needed; cached 10 minutes |
+| News headlines | Google News and Bing News, limited to major outlets; Yahoo Finance ticker feed; Alpaca News last | No keys needed; cached 10 minutes |
 | Logos | Financial Modeling Prep public logo images | No key needed; served through `/api/logo` and cached a week |
 | Backtest prices | Alpaca daily bars (crypto from Alpaca's public feed; OTC from Twelve Data) | Same keys as the charts |
 | OTC stock quotes | Twelve Data | Free plan: 8 requests/min, 800/day |
@@ -182,7 +182,7 @@ Open `public/index.html` in a browser, paste your keys into the fields at the to
 - Free live stock data comes from one exchange (IEX), so prices can differ by a few cents from the full market price.
 - Alpaca history begins in 2016 (2021 for crypto); Twelve Data fills in older Lifetime data.
 - Prices outside regular trading hours reflect the last trade.
-- News comes from Google News results, so very small companies may have no coverage from the listed outlets. Article links go through Google News before reaching the outlet.
+- News comes from search results limited to major outlets, so very small companies may have little coverage (then Alpaca's feed is used). Google News often refuses requests from cloud servers, so most headlines arrive through Bing News.
 - Index points are estimated from each index's ETF (official close × live ETF move). They usually land within a few points of the real index; on an ETF's ex-dividend day they can read about 0.3% low until FRED publishes that day's close.
 
 ## Disclaimer

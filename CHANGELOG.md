@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `/api/news` now takes `symbol` and `name` (the old `symbols` parameter still works for stocks).
 
 ### Fixed
-- **News now comes from established outlets.** Alpaca's feed had switched to a single AI-summary source and returned nothing for crypto and OTC symbols. Headlines are now searched on Google News across Reuters, Bloomberg, CNBC, WSJ, FT, MarketWatch, Barron's, AP, Yahoo Finance and other major outlets (CoinDesk, The Block and Decrypt for crypto), newest first, widening to 30 days for smaller companies. Alpaca remains the fallback.
+- **News now comes from established outlets.** Alpaca's feed had switched to a single AI-summary source and returned nothing for crypto and OTC symbols. Headlines are now searched across Reuters, Bloomberg, CNBC, WSJ, FT, MarketWatch, Barron's, AP, Yahoo Finance and other major outlets (CoinDesk, The Block and Decrypt for crypto) through Google News and Bing News in parallel, with Yahoo Finance's per-ticker feed as a top-up and Alpaca as the last fallback. Only stories that name the company, coin or ticker are kept, newest first. Bing links go straight to the article. Each source has a 2.5–4 s timeout, and a source that refuses is skipped for 5 minutes, so the News tab stays quick.
 
 ## [1.9.0] - 2026-12-02
 
