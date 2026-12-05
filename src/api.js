@@ -136,16 +136,20 @@ export function parseRss(xml, fallbackSource = "") {
     if (!headline || !/^https:\/\//.test(url)) continue;
     const site = hostOf(srcUrl) || hostOf(url);
     const summary = tag(item, "description").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-    out.push({ headline, url, source: (source || OUTLET_NAMES[site] || site).replace(/\.com$/, ""), site, created_at: isFinite(when) ? new Date(when).toISOString() : null,
+    out.push({ headline, url, source: (OUTLET_NAMES[site] || source || site).replace(/\.com$/, ""), site, created_at: isFinite(when) ? new Date(when).toISOString() : null,
       summary: /news\.google\.com/.test(url) ? "" : summary.slice(0, 300) });
   }
   return out;
 }
 export const parseGoogleNews = (xml) => parseRss(xml);
 
+const downUntil = {}; // a source that just failed is skipped for a few minutes (per isolate)
+/** Test helper: forget cached news and source failures. */
+export function resetNewsState() { for (const k in downUntil) delete downUntil[k]; newsMemo.clear(); }
 async function getRss(name, url) {
-  const res = await fetch(url, { headers: { "User-Agent": BROWSER_UA, Accept: "application/rss+xml, application/xml;q=0.9, */*;q=0.5", "Accept-Language": "en-US,en;q=0.8" } });
-  if (!res.ok) throw new Error(`${name} ${res.status}`);
+  if (downUntil[name] > Date.now()) throw new Error(`${name} skipped`);
+  const res = await fetch(url, { signal: AbortSignal.timeout(4000), headers: { "User-Agent": BROWSER_UA, Accept: "application/rss+xml, application/xml;q=0.9, */*;q=0.5", "Accept-Language": "en-US,en;q=0.8" } });
+  if (!res.ok) { if (res.status === 429 || res.status >= 500) downUntil[name] = Date.now() + 5 * 60e3; throw new Error(`${name} ${res.status}`); }
   const text = await res.text();
   if (!text.includes("<rss") && !text.includes("<channel")) throw new Error(`${name} non-rss`);
   return text;
@@ -162,6 +166,9 @@ const yahooNews = async (symbol, isCrypto) => parseRss(await getRss("yahoo", "ht
   new URLSearchParams({ s: isCrypto ? symbol + "-USD" : symbol.replace(".", "-"), region: "US", lang: "en-US" })))
   .filter((n) => isMajor(n.site)).map((n) => ({ ...n, source: OUTLET_NAMES[n.site] || n.source }));
 
+const GENERIC_FIRST = new Set(("american,america,united,first,general,international,national,global,advanced,new,old,china,chinese,japan,taiwan,india," +
+  "indonesia,korea,canadian,canada,british,europe,european,texas,pacific,atlantic,southern,northern,western,eastern,bank,energy,applied,digital," +
+  "data,power,health,the,royal,golden,blue,green,red,silver,smart,super,micro,united,us,u.s.,world,universal,standard,service,public").split(","));
 async function majorNews(symbol, name, isCrypto, limit) {
   const key = `${symbol}|${name}|${limit}`, hit = newsMemo.get(key);
   if (hit && Date.now() - hit.at < 10 * 60e3) return hit.items;
@@ -173,16 +180,17 @@ async function majorNews(symbol, name, isCrypto, limit) {
     try { const r = await fn(); if (r.length) { items = items.concat(r.map((n) => ({ ...n, via: name }))); vias.push(name); } }
     catch (e) { errors.push(String(e.message || e)); }
   };
-  await add("google", () => googleNews(terms, 7));
-  if (items.length < 4 && !errors.length) await add("google", () => googleNews(terms, 30)); // smaller companies get less coverage
   // Bing reads plain words best ("Microsoft", "Ecovyst"); quoted OR queries get loose results
   const bingTerms = name ? name.split(" ").slice(0, 2).join(" ") : isCrypto ? symbol : `${symbol} stock`;
-  if (items.length < 6) await Promise.all([add("bing", () => bingNews(bingTerms, TOP_SITES)), add("bing", () => bingNews(bingTerms, NEWS_SITES))]);
+  // Google and Bing run side by side (Google often refuses cloud servers)
+  await Promise.all([add("google", () => googleNews(terms, 7)), add("bing", () => bingNews(bingTerms, TOP_SITES)), add("bing", () => bingNews(bingTerms, NEWS_SITES))]);
   if (items.length < 4) await add("yahoo", () => yahooNews(symbol, isCrypto));
   // Keep only stories that name the company (or coin) or its ticker
   const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const word = (name.split(" ").find((w) => w.length >= 3) || "").replace(/'s$/i, "");
-  const nameRe = word ? new RegExp(`\\b${esc(word)}`, "i") : null, tickRe = new RegExp(`\\b${esc(symbol)}\\b`);
+  // One distinctive word is enough ("Palantir"); a generic first word ("Indonesia Energy") needs the two-word phrase
+  const words = name.split(" ").filter(Boolean), first = (words[0] || "").replace(/'s$/i, "");
+  const phrase = GENERIC_FIRST.has(first.toLowerCase()) && words.length > 1 ? words.slice(0, 2).join(" ") : first;
+  const nameRe = phrase.length >= 3 ? new RegExp(`\\b${esc(phrase)}`, "i") : null, tickRe = new RegExp(`\\b${esc(symbol)}\\b`);
   items = items.filter((n) => { const t = `${n.headline} ${n.summary}`; return (nameRe && nameRe.test(t)) || tickRe.test(t); });
   const seen = new Set();
   items = items.filter((n) => { const k = n.url.split("?")[0] + "|"; const h = n.headline.toLowerCase(); if (seen.has(k) || seen.has(h)) return false; seen.add(k); seen.add(h); return true; })
