@@ -3,6 +3,23 @@
 All notable changes to STOCK Watch are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] - 2026-12-05
+
+### Added
+- **Light/dark theme toggle** in the header. Follows the device setting until a choice is made, remembers it, and applies it before the page paints (no flash).
+- **Company and coin logos** on every card and in the detail view, from Financial Modeling Prep's public logo set through a new `/api/logo` route (cached a week). Symbols without a logo get a coloured initials badge.
+- **"As of" ages.** Cards show how old the last trade is ("3m ago") when a quote is over a minute old during market hours (always for crypto); the live dot turns amber after 5 minutes without trades.
+- **Per-symbol shared caching.** The Worker keeps each live snapshot for 3 seconds and only asks Alpaca for symbols nobody fetched in that window, so overlapping boards share requests.
+
+### Changed
+- **Visual overhaul.** New type (Manrope with tabular figures) replaces the condensed caps and monospace numbers; calmer colour palettes for both themes; sentence-case labels; larger, clearer prices and index points; rounder cards with logos; softer change pills; frosted sticky header. On phones the header is compact and the market strip swipes sideways.
+- **News view redesigned** with outlet badges, bolder headlines and a note on where headlines come from.
+- Symbol lists in live requests are sorted, so identical boards produce identical (cacheable) requests.
+- `/api/news` now takes `symbol` and `name` (the old `symbols` parameter still works for stocks).
+
+### Fixed
+- **News now comes from established outlets.** Alpaca's feed had switched to a single AI-summary source and returned nothing for crypto and OTC symbols. Headlines are now searched on Google News across Reuters, Bloomberg, CNBC, WSJ, FT, MarketWatch, Barron's, AP, Yahoo Finance and other major outlets (CoinDesk, The Block and Decrypt for crypto), newest first, widening to 30 days for smaller companies. Alpaca remains the fallback.
+
 ## [1.9.0] - 2026-12-02
 
 ### Added
@@ -96,6 +113,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Netlify Function proxy that keeps API keys on the server so anyone with the link gets live data.
 - Light and dark themes and a phone layout.
 
+[2.0.0]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v1.9.0...v2.0.0
 [1.9.0]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v1.7.1...v1.8.0
 [1.7.1]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v1.7.0...v1.7.1
