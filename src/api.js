@@ -175,8 +175,15 @@ async function majorNews(symbol, name, isCrypto, limit) {
   };
   await add("google", () => googleNews(terms, 7));
   if (items.length < 4 && !errors.length) await add("google", () => googleNews(terms, 30)); // smaller companies get less coverage
-  if (items.length < 6) await Promise.all([add("bing", () => bingNews(terms, TOP_SITES)), add("bing", () => bingNews(terms, NEWS_SITES))]);
+  // Bing reads plain words best ("Microsoft", "Ecovyst"); quoted OR queries get loose results
+  const bingTerms = name ? name.split(" ").slice(0, 2).join(" ") : isCrypto ? symbol : `${symbol} stock`;
+  if (items.length < 6) await Promise.all([add("bing", () => bingNews(bingTerms, TOP_SITES)), add("bing", () => bingNews(bingTerms, NEWS_SITES))]);
   if (items.length < 4) await add("yahoo", () => yahooNews(symbol, isCrypto));
+  // Keep only stories that name the company (or coin) or its ticker
+  const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const word = (name.split(" ").find((w) => w.length >= 3) || "").replace(/'s$/i, "");
+  const nameRe = word ? new RegExp(`\\b${esc(word)}`, "i") : null, tickRe = new RegExp(`\\b${esc(symbol)}\\b`);
+  items = items.filter((n) => { const t = `${n.headline} ${n.summary}`; return (nameRe && nameRe.test(t)) || tickRe.test(t); });
   const seen = new Set();
   items = items.filter((n) => { const k = n.url.split("?")[0] + "|"; const h = n.headline.toLowerCase(); if (seen.has(k) || seen.has(h)) return false; seen.add(k); seen.add(h); return true; })
     .sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0)).slice(0, limit);
