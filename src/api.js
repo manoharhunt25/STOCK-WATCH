@@ -150,32 +150,35 @@ async function getRss(name, url) {
   if (!text.includes("<rss") && !text.includes("<channel")) throw new Error(`${name} non-rss`);
   return text;
 }
-const siteFilter = () => `(${NEWS_SITES.map((d) => "site:" + d).join(" OR ")})`;
+const TOP_SITES = ["reuters.com", "bloomberg.com", "wsj.com", "ft.com", "cnbc.com", "marketwatch.com", "barrons.com", "apnews.com"];
+const siteFilter = (sites = NEWS_SITES) => `(${sites.map((d) => "site:" + d).join(" OR ")})`;
 const googleNews = async (terms, days) => parseRss(await getRss("google", "https://news.google.com/rss/search?" +
   new URLSearchParams({ q: `${terms} when:${days}d ${siteFilter()}`, hl: "en-US", gl: "US", ceid: "US:en" })));
-// Bing's results are filtered to the same outlets by the article's own address
-const bingNews = async (terms) => parseRss(await getRss("bing", "https://www.bing.com/news/search?" +
-  new URLSearchParams({ q: terms, format: "rss", mkt: "en-US", count: "50" }))).filter((n) => isMajor(n.site));
-// Yahoo Finance's per-symbol feed: one outlet, but always about the right ticker
+// Bing takes the same site filter; results are checked again by the article's own address
+const bingNews = async (terms, sites) => parseRss(await getRss("bing", "https://www.bing.com/news/search?" +
+  new URLSearchParams({ q: `${terms} ${siteFilter(sites)}`, format: "rss", mkt: "en-US" }))).filter((n) => isMajor(n.site));
+// Yahoo Finance's per-symbol feed: always about the right ticker; links to other sites are kept only for major outlets
 const yahooNews = async (symbol, isCrypto) => parseRss(await getRss("yahoo", "https://feeds.finance.yahoo.com/rss/2.0/headline?" +
-  new URLSearchParams({ s: isCrypto ? symbol + "-USD" : symbol.replace(".", "-"), region: "US", lang: "en-US" })), "Yahoo Finance");
+  new URLSearchParams({ s: isCrypto ? symbol + "-USD" : symbol.replace(".", "-"), region: "US", lang: "en-US" })))
+  .filter((n) => isMajor(n.site)).map((n) => ({ ...n, source: OUTLET_NAMES[n.site] || n.source }));
 
 async function majorNews(symbol, name, isCrypto, limit) {
   const key = `${symbol}|${name}|${limit}`, hit = newsMemo.get(key);
   if (hit && Date.now() - hit.at < 10 * 60e3) return hit.items;
   // Quote the name and ticker so "Apple" doesn't match fruit stories; coins search by name alone.
   const terms = isCrypto ? `"${name || symbol}"` : name && name.toUpperCase() !== symbol ? `("${name}" OR "${symbol} stock")` : `"${symbol} stock"`;
-  const errors = [];
+  const errors = [], vias = [];
   let items = [];
-  let via = "";
-  const tryOne = async (name, fn) => { try { const r = await fn(); if (r.length > items.length) { items = r; via = name; } } catch (e) { errors.push(String(e.message || e)); } };
-  await tryOne("google", () => googleNews(terms, 7));
-  if (items.length < 4 && !errors.length) await tryOne("google", () => googleNews(terms, 30)); // smaller companies get less coverage
-  if (items.length < 4) await tryOne("bing", () => bingNews(terms));
-  if (items.length < 4) await tryOne("yahoo", () => yahooNews(symbol, isCrypto));
-  items.forEach((n) => { n.via = via; });
+  const add = async (name, fn) => {
+    try { const r = await fn(); if (r.length) { items = items.concat(r.map((n) => ({ ...n, via: name }))); vias.push(name); } }
+    catch (e) { errors.push(String(e.message || e)); }
+  };
+  await add("google", () => googleNews(terms, 7));
+  if (items.length < 4 && !errors.length) await add("google", () => googleNews(terms, 30)); // smaller companies get less coverage
+  if (items.length < 6) await Promise.all([add("bing", () => bingNews(terms, TOP_SITES)), add("bing", () => bingNews(terms, NEWS_SITES))]);
+  if (items.length < 4) await add("yahoo", () => yahooNews(symbol, isCrypto));
   const seen = new Set();
-  items = items.filter((n) => { const k = n.headline.toLowerCase(); return !seen.has(k) && seen.add(k); })
+  items = items.filter((n) => { const k = n.url.split("?")[0] + "|"; const h = n.headline.toLowerCase(); if (seen.has(k) || seen.has(h)) return false; seen.add(k); seen.add(h); return true; })
     .sort((a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0)).slice(0, limit);
   if (!items.length && errors.length) throw new Error(errors.join("; "));
   newsMemo.set(key, { at: Date.now(), items });
@@ -275,7 +278,7 @@ export async function handleApi(request, env, route) {
       let why = "no results";
       try {
         const items = await majorNews(symbol, name, isCrypto, limit);
-        if (items.length) return json({ provider: items[0].via, news: items }, 200, cached(600));
+        if (items.length) return json({ provider: [...new Set(items.map((n) => n.via))].join("+"), news: items }, 200, cached(600));
       } catch (e) { why = String(e.message || e).slice(0, 160); }
       if (!hasAlpaca) return json({ provider: "none", news: [] }, 200, cached(300));
       const res = await fetch(`${ALP}/v1beta1/news?` + new URLSearchParams({ symbols: isCrypto ? symbol + "USD" : symbol, limit: String(limit), sort: "desc" }), { headers: alpHeaders });

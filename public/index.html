@@ -1431,10 +1431,10 @@ function outletMark(src){ const k=String(src||"").toLowerCase().trim(), bare=k.r
   const el=document.createElement("span"); el.className="outlet"; el.style.setProperty("--av",c); el.textContent=t; el.setAttribute("aria-hidden","true"); return el; }
 function renderNews(items){
   const list=$("newsList"), msg=$("newsMsg");
-  const via={google:"Google News",bing:"Bing News",yahoo:"Yahoo Finance"}[items.provider];
+  const NAMES={google:"Google News",bing:"Bing News",yahoo:"Yahoo Finance"};
+  const via=String(items.provider||"").split("+").map(p=>NAMES[p]).filter(Boolean).join(" and ");
   $("newsSrc").textContent = items.provider==="alpaca"
     ? "Major outlets had nothing recent on this symbol, so these headlines come from Alpaca's news feed. Links open the original article in a new tab."
-    : items.provider==="yahoo" ? "Headlines from Yahoo Finance's feed for this symbol. Links open the original article in a new tab."
     : "Headlines from Reuters, Bloomberg, CNBC, The Wall Street Journal and other major outlets"+(via?", found through "+via:"")+". Links open the original article in a new tab.";
   const safe=items.filter(n=>n&&n.headline&&/^https?:\/\//i.test(n.url||""));
   if(!safe.length){ list.replaceChildren(); msg.hidden=false; msg.textContent="No recent headlines for "+symOf(cur.sym)+" from major outlets."; return; }
