@@ -130,8 +130,11 @@ async function googleNews(terms, days) {
   const res = await fetch("https://news.google.com/rss/search?" + new URLSearchParams({ q: query, hl: "en-US", gl: "US", ceid: "US:en" }), {
     headers: { "User-Agent": "Mozilla/5.0 (compatible; StockWatch/2.0; +https://github.com/manoharhunt25/STOCK-WATCH)", Accept: "application/rss+xml, application/xml" },
   });
-  if (!res.ok) throw new Error("google " + res.status);
-  return parseGoogleNews(await res.text());
+  if (!res.ok) throw new Error(`google ${res.status} ${res.headers.get("location") ?? ""}`.trim());
+  const text = await res.text();
+  const items = parseGoogleNews(text);
+  if (!items.length && !text.includes("<rss")) throw new Error("google non-rss " + text.slice(0, 80).replace(/\s+/g, " "));
+  return items;
 }
 async function majorNews(symbol, name, isCrypto, limit) {
   const key = `${symbol}|${name}|${limit}`, hit = newsMemo.get(key);
@@ -237,15 +240,16 @@ export async function handleApi(request, env, route) {
       const symbol = isCrypto ? raw.split("/")[0] : raw;
       const name = searchName(q.get("name"));
       const limit = Math.min(20, Math.max(1, parseInt(q.get("limit") ?? "12", 10) || 12));
+      let why = "no results";
       try {
         const items = await majorNews(symbol, name, isCrypto, limit);
         if (items.length) return json({ provider: "google", news: items }, 200, cached(600));
-      } catch (e) { /* fall through to Alpaca */ }
+      } catch (e) { why = String(e.message || e).slice(0, 160); }
       if (!hasAlpaca) return json({ provider: "none", news: [] }, 200, cached(300));
       const res = await fetch(`${ALP}/v1beta1/news?` + new URLSearchParams({ symbols: isCrypto ? symbol + "USD" : symbol, limit: String(limit), sort: "desc" }), { headers: alpHeaders });
       if (!res.ok) return json({ provider: "none", news: [] }, 200, cached(120));
       const j = await res.json().catch(() => ({}));
-      return json({ provider: "alpaca", news: (j.news ?? []).slice(0, limit) }, 200, cached(300));
+      return json({ provider: "alpaca", fallback: why, news: (j.news ?? []).slice(0, limit) }, 200, cached(300));
     }
 
     case "logo": {
