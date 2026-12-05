@@ -11,6 +11,25 @@ A live market board you build yourself. Add the stocks, ETFs and crypto you care
 
 Every visitor starts with an empty board. Boards, categories and alerts are saved in each visitor's own browser, so you can share the link and everyone gets their own. Nobody needs an API key: the data keys live on the server.
 
+**New in 2.0:** a redesigned interface with a light/dark toggle, company and coin logos, headlines from major outlets, and "as of" ages on every card. See the [changelog](CHANGELOG.md).
+
+## Screenshots
+
+<p align="center"><img src="docs/screenshots/dashboard-dark.png" alt="STOCK Watch board in dark theme: index points for the Nasdaq-100, Dow Jones and S&P 500, then cards with company logos, prices, day change and intraday sparklines, grouped into Big Tech, Semis and AI &amp; Cloud" width="100%"></p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/dashboard-light.png" alt="The same board in the light theme"><br><sub><b>Light theme.</b> Toggle in the header; follows your device until you choose.</sub></td>
+    <td width="50%"><img src="docs/screenshots/news-light.png" alt="Apple detail view showing recent headlines from The Motley Fool, Yahoo Finance, The New York Times and The Wall Street Journal"><br><sub><b>News from major outlets</b>, with outlet badges and age.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/backtest-dark.png" alt="Backtest of monthly investing in Apple over 3 years, with portfolio value against amount invested"><br><sub><b>Backtesting</b> on daily prices, compared with buy and hold.</sub></td>
+    <td width="50%"><img src="docs/screenshots/phone-pair.png" alt="The board on a phone in dark and light themes, with a compact header and a swipeable market strip"><br><sub><b>On phones:</b> compact header and a swipeable market strip.</sub></td>
+  </tr>
+</table>
+
+<sub>Screenshots use real market data from Friday, December 4, 2026 (Alpaca, FRED) and real headlines. Not investment advice.</sub>
+
 ---
 
 ## Features
@@ -95,6 +114,9 @@ STOCK-WATCH/
 │   └── functions/
 │       └── api.mts           # Netlify wrapper around src/api.js
 ├── wrangler.jsonc            # Cloudflare Workers config
+├── docs/
+│   └── screenshots/          # images used in this README
+├── assets/                   # logo files
 ├── netlify.toml              # Netlify config
 ├── package.json              # version and dev tooling
 ├── CHANGELOG.md              # release notes
