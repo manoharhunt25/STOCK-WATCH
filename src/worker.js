@@ -51,6 +51,12 @@ export default {
    * @param {ScheduledController} controller
    */
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(runAlertCheck(env, new Date(controller.scheduledTime)).then((r) => { if (r.fired) console.log("alerts", JSON.stringify(r)); }));
+    ctx.waitUntil((async () => {
+      let note;
+      try { const r = await runAlertCheck(env, new Date(controller.scheduledTime)); note = { ok: true, ...r }; if (r.fired) console.log("alerts", JSON.stringify(r)); }
+      catch (e) { note = { ok: false, error: String(e?.message || e).slice(0, 200) }; console.error("alert check failed", e); }
+      // Heartbeat: when the last check ran and how it went (shown by /api/push?do=status)
+      await env.DB?.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('lastcheck', ?)").bind(JSON.stringify({ at: Date.now(), ...note })).run().catch(() => {});
+    })());
   },
 };

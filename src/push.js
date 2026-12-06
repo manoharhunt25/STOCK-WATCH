@@ -150,6 +150,12 @@ export async function handlePush(request, env) {
   if (request.method === "GET" && action === "key") {
     return reply({ key: (await vapidKeys(db)).publicKey });
   }
+  if (request.method === "GET" && action === "status") {
+    // Public health of the alert checker: when it last ran and what it found (no personal data)
+    const row = await db.prepare("SELECT v FROM meta WHERE k = 'lastcheck'").first();
+    const last = row ? JSON.parse(row.v) : null;
+    return reply({ lastCheck: last, healthy: !!last && last.ok && Date.now() - last.at < 3 * 60e3 });
+  }
   if (request.method !== "POST") return reply({ message: "Method not allowed." }, 405);
   // Only this site's own pages may change subscriptions (blocks cross-site form posts)
   const origin = request.headers.get("Origin");
