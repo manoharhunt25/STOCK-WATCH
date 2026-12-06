@@ -7,6 +7,9 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="STOCK Watch">
 <meta name="theme-color" content="#10151f" id="themeColor">
 <script>/* apply the saved theme before first paint, so there is no flash */try{const t=localStorage.getItem("sw.theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;}catch(e){}</script>
 <meta name="description" content="Build your own live board of stocks and crypto, with price alerts and custom categories.">
@@ -214,6 +217,7 @@ h1{font:800 20px/1 var(--font);letter-spacing:-.01em;margin:0}
 .panel{background:var(--panel-2);border-radius:var(--r);padding:14px 16px;display:grid;gap:10px;align-content:start;min-width:0}
 .panel h3{font:800 14px/1.2 var(--font);margin:0}
 .panel p{margin:0;font-size:12px;color:var(--muted)}
+.push-box p#pushState{font-size:13px;color:var(--fg)}
 .row-gap{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .al-form{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .al-form label{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--muted)}
@@ -451,6 +455,16 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
 <div class="modal" id="alertsDlg" hidden role="dialog" aria-modal="true" aria-labelledby="alertsTitle">
   <div class="modal-card narrow">
     <div class="sh-head"><h2 id="alertsTitle">Price alerts</h2><button class="btn" type="button" data-close>Close</button></div>
+    <div class="panel push-box" id="pushBox" hidden>
+      <h3>Alerts when this page is closed</h3>
+      <p id="pushState"></p>
+      <div class="row-gap">
+        <button class="btn primary small" type="button" id="pushOn" hidden>Turn on notifications</button>
+        <button class="btn small" type="button" id="pushTest" hidden>Send a test</button>
+        <button class="btn small" type="button" id="pushOff" hidden>Turn off</button>
+      </div>
+      <p class="msg" id="pushMsg"></p>
+    </div>
     <p class="msg" id="notifState"></p>
     <ul class="alist" id="allAlerts"></ul>
     <p class="msg" id="noAlerts">No alerts yet. Open any card and set a price to watch for.</p>
@@ -489,13 +503,13 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
 
 <footer>
   <span>Stocks and ETFs: Alpaca (IEX real-time trades; consolidated history back to 2016), refreshed every 5 s while this page is in view during market hours, every 30 s in a background tab and every 5 min when the market is closed. Crypto: Alpaca, every 5 s (30 s in the background). OTC stocks and pre-2016 history: Twelve Data. News: major outlets (Reuters, Bloomberg, CNBC, WSJ and others) through Google News or Bing News, then Yahoo Finance and Alpaca as fallbacks. Logos: Financial Modeling Prep. Backtests use daily closing prices. Market strip shows Nasdaq-100, Dow and S&amp;P 500 index points: the latest official close (FRED, St. Louis Fed) moved live with QQQ, DIA and SPY. Prices outside regular hours reflect the last trade.</span>
-  <span>Your board, categories and alerts are stored in this browser only. Not investment advice. <span id="verFoot"></span></span>
+  <span>Your board, categories and alerts are stored in this browser. If you turn on notifications, a copy of your alerts is kept on the server to send them. Not investment advice. <span id="verFoot"></span></span>
 </footer>
 
 <script src="vendor/sortable.min.js"></script>
 <script>
 "use strict";
-const VERSION = "2.0.0";
+const VERSION = "2.1.0";
 // ===== YOUR KEYS (only for opening this file locally) ================
 // The hosted site uses keys stored on Netlify. To run this file from your
 // computer instead, paste keys here or into the fields at the top of the page.
@@ -588,7 +602,7 @@ function loadBoard(){
     if(board.items.length) saveBoard();
   }catch(e){}
 }
-function saveBoard(){ store.set(BOARD_KEY,JSON.stringify(board)); }
+function saveBoard(){ store.set(BOARD_KEY,JSON.stringify(board)); schedulePushSync(); }
 const itemByKey = key=>board.items.find(i=>i.key===key);
 const catName = id=>board.cats.find(c=>c.id===id)?.name;
 loadBoard();
@@ -836,7 +850,7 @@ $("showKeys").addEventListener("click",e=>{ const on=e.currentTarget.getAttribut
   e.currentTarget.setAttribute("aria-pressed",on); e.currentTarget.textContent=on?"Hide":"Show";
   ["alpId","alpSec","tdKeyInput"].forEach(id=>$(id).type=on?"text":"password"); });
 async function detectProxy(){ if(!onHttp) return;
-  try{ const r=await fetch("/api/health",{cache:"no-store"}); if(r.ok){ const j=await r.json(); PROXY={alpaca:!!j.alpaca,td:!!j.td,indexes:!!j.indexes}; } }catch(e){} }
+  try{ const r=await fetch("/api/health",{cache:"no-store"}); if(r.ok){ const j=await r.json(); PROXY={alpaca:!!j.alpaca,td:!!j.td,indexes:!!j.indexes,push:!!j.push}; } }catch(e){} }
 const ownAlp=()=>!!(alpId&&alpSec);
 const useProxy=()=>PROXY.alpaca;
 // Real index points: the server pairs each index's official close (FRED) with its ETF's close.
@@ -1187,7 +1201,7 @@ $("alForm").addEventListener("submit",async e=>{
   if(below!=null){ board.alerts.push({id:uid(),key,dir:"below",price:below,created:now,fired:null}); added.push("falls to "+fmtPx(below)); }
   if(above!=null){ board.alerts.push({id:uid(),key,dir:"above",price:above,created:now,fired:null}); added.push("rises to "+fmtPx(above)); }
   saveBoard(); $("alBelow").value=""; $("alAbove").value=""; renderAlerts();
-  alMsg(`Alert set: ${symOf(key)} ${added.join(" or ")}.`,"ok");
+  alMsg(`Alert set: ${symOf(key)} ${added.join(" or ")}.`+(PROXY.push&&!pushSub&&pushCapable()?" To get it even when this page is closed, turn on notifications in Alerts.":""),"ok");
   if("Notification" in window && Notification.permission==="default"){ try{ await Notification.requestPermission(); }catch(e){} renderAlerts(); }
 });
 let unseen=0, audioCtx=null;
@@ -1203,7 +1217,10 @@ function checkAlerts(s){
       a.fired=Date.now(); a.firedPx=s.price; hit=true;
       const sym=symOf(a.key), title=`${sym} ${a.dir==="above"?"rose to":"fell to"} ${fmtPx(a.price)}`, body=`Now ${fmtPx(s.price)}. Your alert has been turned off.`;
       toast(title,body,{kind:"alert",sticky:true,actions:[{label:"View",fn:()=>openSheet(a.key)}]});
-      if("Notification" in window && Notification.permission==="granted"){ try{ const n=new Notification("STOCK Watch: "+title,{body,tag:a.id}); n.onclick=()=>{ window.focus(); openSheet(a.key); }; }catch(e){} }
+      if("Notification" in window && Notification.permission==="granted"){
+        // Same tag as the server's push for this alert, so the two never show twice
+        if(swReg) swReg.showNotification(title,{body,tag:a.id,icon:"/icon-192.png",badge:"/favicon-32.png",data:{url:"/?open="+encodeURIComponent(a.key)}}).catch(()=>{});
+        else try{ const n=new Notification("STOCK Watch: "+title,{body,tag:a.id}); n.onclick=()=>{ window.focus(); openSheet(a.key); }; }catch(e){} }
       beep();
       if(document.hidden){ unseen++; document.title=`(${unseen}) STOCK Watch`; }
     }
@@ -1213,7 +1230,70 @@ function checkAlerts(s){
 document.addEventListener("visibilitychange",()=>{ if(document.hidden) return; unseen=0; document.title="STOCK Watch";
   // back in view: refresh now instead of waiting out the slower background interval
   if(hasAlp()) pollSnapshots(); cryptoLoop(); });
-$("alertsBtn").addEventListener("click",()=>{ renderAlerts(); openModal($("alertsDlg")); });
+$("alertsBtn").addEventListener("click",()=>{ renderAlerts(); renderPush(); openModal($("alertsDlg")); });
+
+// ---------- Notifications when the page is closed (Web Push) ----------
+// The server keeps a copy of this browser's alerts and checks prices every minute.
+// "var" because saveBoard() may run before this section during start-up.
+var swReg=null, pushSub=null, pushSig=null, pushTimer=null;
+const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+const isStandalone=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+const pushCapable=()=>"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
+// OTC symbols are priced by Twelve Data, which is too limited to check every minute, so they stay page-only
+function serverAlerts(){ const otc=new Set(board.items.filter(i=>i.otc).map(i=>i.key));
+  return activeAlerts().filter(a=>!otc.has(a.key)).map(a=>({id:a.id,key:a.key,dir:a.dir,price:a.price})); }
+async function pushPost(action,payload){
+  const r=await fetch("/api/push?do="+action,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
+  const j=await r.json().catch(()=>({})); if(!r.ok) throw Object.assign(new Error(j.message||"The server couldn't do that."),{status:r.status}); return j; }
+function applyFired(list){ let changed=false;
+  for(const f of list||[]){ const a=board.alerts.find(x=>x.id===f.id); if(a&&!a.fired){ a.fired=f.fired||Date.now(); a.firedPx=f.px??null; changed=true; } }
+  if(changed){ saveBoard(); renderAlerts(); } }
+function schedulePushSync(){ if(!pushSub) return; if(JSON.stringify(serverAlerts())===pushSig) return; clearTimeout(pushTimer); pushTimer=setTimeout(pushSync,800); }
+async function pushSync(){ if(!pushSub) return; const alerts=serverAlerts();
+  try{ const j=await pushPost("sync",{endpoint:pushSub.endpoint,alerts}); pushSig=JSON.stringify(alerts); applyFired(j.fired); }
+  catch(e){ if(e.status===404){ await pushSub.unsubscribe().catch(()=>{}); pushSub=null; renderPush(); } } }
+function pushMsg(t,k){ const m=$("pushMsg"); m.textContent=t||""; m.className="msg"+(k?" "+k:""); }
+function renderPush(){
+  const box=$("pushBox"), st=$("pushState"), on=$("pushOn"), test=$("pushTest"), off=$("pushOff");
+  if(!onHttp||!PROXY.push){ box.hidden=true; return; }
+  box.hidden=false; on.hidden=test.hidden=off.hidden=true;
+  if(!pushCapable()){
+    st.textContent = isIOS&&!isStandalone()
+      ? "On iPhone and iPad, add STOCK Watch to your Home Screen first: tap Share, then Add to Home Screen, and open it from there. Then turn on notifications here."
+      : "This browser can't receive notifications while the page is closed. Alerts still show while it's open.";
+    return; }
+  if(Notification.permission==="denied"){ st.textContent="Notifications are blocked for this site. Allow them in your browser's site settings, then come back here."; return; }
+  if(pushSub){ test.hidden=off.hidden=false;
+    st.textContent="On for this device. Your alerts arrive even when STOCK Watch is closed: stocks during US trading hours (4 a.m. to 8 p.m. ET), crypto at any time. OTC stock alerts only show while the page is open."; }
+  else { on.hidden=false; st.textContent="Get your price alerts on this device even when STOCK Watch is closed. Each device you want alerts on needs this turned on once."; }
+}
+function keyBytes(b64){ const s=atob(b64.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((b64.length+3)%4)); return Uint8Array.from(s,c=>c.charCodeAt(0)); }
+$("pushOn").addEventListener("click",async()=>{
+  const b=$("pushOn"); b.disabled=true; pushMsg("");
+  try{
+    const perm=await Notification.requestPermission();
+    if(perm!=="granted"){ pushMsg(perm==="denied"?"Notifications were blocked. Allow them in your browser's site settings to use this.":"Notifications weren't allowed, so nothing changed.","err"); renderPush(); return; }
+    swReg=swReg||await navigator.serviceWorker.register("/sw.js"); await navigator.serviceWorker.ready;
+    const {key}=await fetch("/api/push?do=key").then(r=>r.json());
+    pushSub=await swReg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:keyBytes(key)});
+    const alerts=serverAlerts(); const j=await pushPost("subscribe",{subscription:pushSub.toJSON(),alerts}); pushSig=JSON.stringify(alerts); applyFired(j.fired);
+    renderPush(); await pushPost("test",{endpoint:pushSub.endpoint});
+    pushMsg("Notifications are on. A test notification is on its way.","ok");
+  }catch(e){ pushMsg("Couldn't turn on notifications: "+(e.message||e),"err"); }
+  finally{ b.disabled=false; }
+});
+$("pushTest").addEventListener("click",async()=>{ pushMsg(""); try{ await pushPost("test",{endpoint:pushSub.endpoint}); pushMsg("Test sent. It should appear within a few seconds.","ok"); }catch(e){ pushMsg("Couldn't send a test: "+e.message,"err"); if(e.status===404){ pushSub=null; renderPush(); } } });
+$("pushOff").addEventListener("click",async()=>{ try{ await pushPost("unsubscribe",{endpoint:pushSub.endpoint}); }catch(e){}
+  await pushSub?.unsubscribe().catch(()=>{}); pushSub=null; pushSig=null; renderPush(); pushMsg("Turned off for this device. Alerts now show only while the page is open.","ok"); });
+async function initPush(){
+  if(!onHttp||!PROXY.push||!("serviceWorker" in navigator)){ renderPush(); return; }
+  try{ swReg=await navigator.serviceWorker.register("/sw.js"); pushSub=await swReg.pushManager?.getSubscription()||null; }catch(e){}
+  navigator.serviceWorker.addEventListener("message",e=>{
+    if(e.data?.type==="alert-fired") pushSync();
+    if(e.data?.type==="open"){ const k=new URL(e.data.url,location.href).searchParams.get("open"); if(k&&S.has(k)) openSheet(k); } });
+  if(pushSub) pushSync();
+  renderPush();
+}
 
 // ---------- Modals ----------
 let lastFocus=null;
@@ -1652,7 +1732,10 @@ detectProxy().then(()=>{
   if(PROXY.alpaca){ $("keyForm").hidden=true; alpId=alpSec=""; if(PROXY.td) tdKey="";
     ["mw.alpacaId","mw.alpacaSecret","mw.twelvedata"].forEach(k=>store.del(k)); }
   else $("keyForm").hidden=false;
-  startLive(); otcLoop();
+  startLive(); otcLoop(); initPush();
+  // Opened from a notification (/?open=AAPL): show that symbol, then tidy the address
+  const want=new URLSearchParams(location.search).get("open");
+  if(want){ history.replaceState(null,"",location.pathname); if(S.has(want)) setTimeout(()=>openSheet(want),300); }
 });
 setInterval(()=>{ if(sortMode!=="mine" && !document.querySelector(".card.chosen")) renderBoard(); },10000);
 </script>
