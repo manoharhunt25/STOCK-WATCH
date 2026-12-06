@@ -2,7 +2,7 @@
 
 # STOCK Watch
 
-[![Version](https://img.shields.io/badge/version-2.1.0-2f6fd6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.0.0-2f6fd6)](CHANGELOG.md)
 [![Cloudflare Workers](https://img.shields.io/badge/hosted%20on-Cloudflare%20Workers-f38020)](https://developers.cloudflare.com/workers/)
 
 A live market board you build yourself. Add the stocks, ETFs and crypto you care about, group them into your own categories, arrange them by dragging, and set price alerts in both directions.
@@ -11,7 +11,7 @@ A live market board you build yourself. Add the stocks, ETFs and crypto you care
 
 Every visitor starts with an empty board. Boards, categories and alerts are saved in each visitor's own browser, so you can share the link and everyone gets their own. Nobody needs an API key: the data keys live on the server.
 
-**New in 2.1:** price alerts can now reach your phone or computer even when STOCK Watch is closed. **2.0** brought a redesigned interface with a light/dark toggle, company and coin logos, headlines from major outlets, and "as of" ages on every card. See the [changelog](CHANGELOG.md).
+**New in 2.0:** a redesigned interface with a light/dark toggle, company and coin logos, headlines from major outlets, "as of" ages on every card, and price alerts that reach your phone or computer even when STOCK Watch is closed. See the [changelog](CHANGELOG.md).
 
 ## Screenshots
 

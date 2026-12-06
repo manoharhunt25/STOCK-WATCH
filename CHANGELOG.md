@@ -3,21 +3,6 @@
 All notable changes to STOCK Watch are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/).
 
-## [2.1.0] - 2026-12-05
-
-### Added
-- **Notifications when the page is closed.** A new section in **Alerts** turns on push notifications for that device. The server checks watched alerts every minute (stocks 4 a.m. to 8 p.m. ET on weekdays, crypto around the clock) and sends a notification when a level is crossed; tapping it opens that symbol. Uses standard Web Push with no third-party service, account or email.
-- **Installable app.** A web app manifest and icons let people add STOCK Watch to their Home Screen or install it from the browser (needed for notifications on iPhone and iPad).
-- Server: `src/push.js` with RFC 8291 message encryption and RFC 8292 (VAPID) signing using the Worker's own key, generated on first use and stored in D1; `/api/push` for subscribing, syncing alerts, test notifications and turning off; an every-minute Cron Trigger; a Cloudflare D1 database for subscriptions and alerts.
-- Service worker (`public/sw.js`) that shows notifications and tells open tabs when an alert fired.
-- `/api/push?do=status` shows when the minute check last ran and whether it's healthy.
-
-### Changed
-- The page keeps the server's copy of alerts in step whenever alerts change, and marks alerts the server already sent as triggered.
-- On-page alert notifications go through the service worker with the same tag as the server's push, so an alert never shows twice.
-- OTC stock alerts stay page-only (Twelve Data's free limits are too low to check every minute).
-- Content Security Policy allows the site's own service worker and manifest.
-
 ## [2.0.0] - 2026-12-05
 
 ### Added
@@ -25,12 +10,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Company and coin logos** on every card and in the detail view, from Financial Modeling Prep's public logo set through a new `/api/logo` route (cached a week). Symbols without a logo get a coloured initials badge.
 - **"As of" ages.** Cards show how old the last trade is ("3m ago") when a quote is over a minute old during market hours (always for crypto); the live dot turns amber after 5 minutes without trades.
 - **Per-symbol shared caching.** The Worker keeps each live snapshot for 3 seconds and only asks Alpaca for symbols nobody fetched in that window, so overlapping boards share requests.
+- **Notifications when the page is closed.** A new section in **Alerts** turns on push notifications for that device. The server checks watched alerts every minute (stocks 4 a.m. to 8 p.m. ET on weekdays, crypto around the clock) and sends a notification when a level is crossed; tapping it opens that symbol. Uses standard Web Push with no third-party service, account or email.
+- **Installable app.** A web app manifest and icons let people add STOCK Watch to their Home Screen or install it from the browser (needed for notifications on iPhone and iPad).
+- Server: `src/push.js` with RFC 8291 message encryption and RFC 8292 (VAPID) signing using the Worker's own key, generated on first use and stored in D1; `/api/push` for subscribing, syncing alerts, test notifications and turning off; an every-minute Cron Trigger; a Cloudflare D1 database for subscriptions and alerts.
+- Service worker (`public/sw.js`) that shows notifications and tells open tabs when an alert fired.
+- `/api/push?do=status` shows when the minute check last ran and whether it's healthy.
 
 ### Changed
 - **Visual overhaul.** New type (Manrope with tabular figures) replaces the condensed caps and monospace numbers; calmer colour palettes for both themes; sentence-case labels; larger, clearer prices and index points; rounder cards with logos; softer change pills; frosted sticky header. On phones the header is compact and the market strip swipes sideways.
 - **News view redesigned** with outlet badges, bolder headlines and a note on where headlines come from.
 - Symbol lists in live requests are sorted, so identical boards produce identical (cacheable) requests.
 - `/api/news` now takes `symbol` and `name` (the old `symbols` parameter still works for stocks).
+- The page keeps the server's copy of alerts in step whenever alerts change, and marks alerts the server already sent as triggered.
+- On-page alert notifications go through the service worker with the same tag as the server's push, so an alert never shows twice.
+- OTC stock alerts stay page-only (Twelve Data's free limits are too low to check every minute).
+- Content Security Policy allows the site's own service worker and manifest.
 
 ### Fixed
 - **News now comes from established outlets.** Alpaca's feed had switched to a single AI-summary source and returned nothing for crypto and OTC symbols. Headlines are now searched across Reuters, Bloomberg, CNBC, WSJ, FT, MarketWatch, Barron's, AP, Yahoo Finance and other major outlets (CoinDesk, The Block and Decrypt for crypto) through Google News and Bing News in parallel, with Yahoo Finance's per-ticker feed as a top-up and Alpaca as the last fallback. Only stories that name the company, coin or ticker are kept, newest first. Bing links go straight to the article. Each source has a 2.5–4 s timeout, and a source that refuses is skipped for 5 minutes, so the News tab stays quick.
@@ -128,7 +122,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Netlify Function proxy that keeps API keys on the server so anyone with the link gets live data.
 - Light and dark themes and a phone layout.
 
-[2.1.0]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v1.9.0...v2.0.0
 [1.9.0]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v1.7.1...v1.8.0
