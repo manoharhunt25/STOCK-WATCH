@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Installable app.** A web app manifest and icons let people add STOCK Watch to their Home Screen or install it from the browser (needed for notifications on iPhone and iPad).
 - Server: `src/push.js` with RFC 8291 message encryption and RFC 8292 (VAPID) signing using the Worker's own key, generated on first use and stored in D1; `/api/push` for subscribing, syncing alerts, test notifications and turning off; an every-minute Cron Trigger; a Cloudflare D1 database for subscriptions and alerts.
 - Service worker (`public/sw.js`) that shows notifications and tells open tabs when an alert fired.
+- `/api/push?do=status` shows when the minute check last ran and whether it's healthy.
 
 ### Changed
 - The page keeps the server's copy of alerts in step whenever alerts change, and marks alerts the server already sent as triggered.

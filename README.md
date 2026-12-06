@@ -148,7 +148,7 @@ STOCK-WATCH/
 | `TWELVEDATA_KEY` | Twelve Data API key (optional) |
 | `FRED_KEY` | FRED API key for index points (optional; free at fredaccount.stlouisfed.org/apikeys) |
 
-4. **Notifications (optional):** create a D1 database (**Storage & Databases → D1 → Create**), put its ID in the `d1_databases` entry in `wrangler.jsonc` (binding `DB`), and create the tables with the SQL at the top of `src/push.js`. The every-minute Cron Trigger is already in `wrangler.jsonc`. No keys are needed; without a database the notifications option is simply hidden.
+4. **Notifications (optional):** create a D1 database (**Storage & Databases → D1 → Create**), put its ID in the `d1_databases` entry in `wrangler.jsonc` (binding `DB`), and create the tables with the SQL at the top of `src/push.js`. The every-minute Cron Trigger is already in `wrangler.jsonc`. No keys are needed; without a database the notifications option is simply hidden. `/api/push?do=status` shows when the check last ran.
 5. Every push to `main` deploys automatically. Check the setup at `https://<your-worker>.workers.dev/api/health`, which should return `{"alpaca":true,"td":true}`.
 
 On the Workers Free plan, function requests are limited to 100,000 a day (static files are free and unlimited). With the refresh rates above, one tab open during market hours uses about 720 requests an hour.
