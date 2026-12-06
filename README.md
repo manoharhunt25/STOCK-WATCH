@@ -2,7 +2,7 @@
 
 # STOCK Watch
 
-[![Version](https://img.shields.io/badge/version-2.0.0-2f6fd6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.1.0-2f6fd6)](CHANGELOG.md)
 [![Cloudflare Workers](https://img.shields.io/badge/hosted%20on-Cloudflare%20Workers-f38020)](https://developers.cloudflare.com/workers/)
 
 A live market board you build yourself. Add the stocks, ETFs and crypto you care about, group them into your own categories, arrange them by dragging, and set price alerts in both directions.
@@ -11,7 +11,7 @@ A live market board you build yourself. Add the stocks, ETFs and crypto you care
 
 Every visitor starts with an empty board. Boards, categories and alerts are saved in each visitor's own browser, so you can share the link and everyone gets their own. Nobody needs an API key: the data keys live on the server.
 
-**New in 2.0:** a redesigned interface with a light/dark toggle, company and coin logos, headlines from major outlets, and "as of" ages on every card. See the [changelog](CHANGELOG.md).
+**New in 2.1:** price alerts can now reach your phone or computer even when STOCK Watch is closed. **2.0** brought a redesigned interface with a light/dark toggle, company and coin logos, headlines from major outlets, and "as of" ages on every card. See the [changelog](CHANGELOG.md).
 
 ## Screenshots
 
@@ -39,6 +39,8 @@ Every visitor starts with an empty board. Boards, categories and alerts are save
 - **Custom categories.** Create, rename and delete categories (for example "Long term", "Earnings this week", "Crypto"). The board shows a section per category, with filter chips to focus on one.
 - **Drag to arrange.** Drag cards to reorder them or move them between categories, on desktop or touch. Each card's detail view also has a category picker and **Move earlier / Move later** buttons.
 - **Two-way price alerts.** For any symbol, set a *falls to* price below the current price, a *rises to* price above it, or both. When the price crosses a level you get an on-page alert, a browser notification and a short sound. Alert levels are drawn on the chart, and the **Alerts** panel lists every alert with its status. Triggered alerts turn off and can be turned back on.
+- **Notifications when the page is closed.** Turn on notifications in **Alerts** and your alerts reach that phone or computer even with STOCK Watch closed: the server checks prices every minute (stocks 4 a.m. to 8 p.m. ET on weekdays, crypto around the clock) and sends a standard web push notification. Tapping it opens that symbol. Works in Chrome, Edge and Firefox on desktop and Android, and in Safari on Mac; on iPhone and iPad, add STOCK Watch to the Home Screen first. No account or email needed.
+- **Installable.** Add STOCK Watch to your phone's Home Screen or install it from the browser to use it like an app.
 - **Live prices, light on requests.** While the page is in view during market hours, stocks refresh every 5 seconds and crypto every 5 seconds. In a background tab both slow to every 30 seconds, and when the market is closed stocks refresh every 5 minutes. Crypto comes straight from Alpaca's public feed, so it costs the server nothing. OTC stocks refresh every 2 minutes during market hours.
 - **Price history.** Open any card for an interactive chart with **1D, 5D, 1M, 6M, YTD, 5Y and Lifetime** ranges, a hover tooltip, and range stats.
 - **Backtesting.** Open any card and choose **Backtest** to test a trading rule on its daily prices over 1, 3 or 5 years or all available history. Built-in strategies: moving-average crossover (for example the 50/200 "golden cross"), RSI oversold/overbought, breakout to new highs, and monthly investing. Each result is compared with simply buying and holding, with total and yearly return, worst drop, number of trades, win rate, time invested, an approximate Sharpe ratio, an equity chart and recent trades. Settings and a per-trade cost are adjustable. Runs in the browser with no extra API keys.
@@ -105,11 +107,14 @@ STOCK-WATCH/
 ├── public/
 │   ├── index.html            # the app (served as static files)
 │   ├── _headers              # security headers for the page
-│   ├── favicon.svg           # site icon (also favicon-32.png, apple-touch-icon.png)
+│   ├── favicon.svg           # site icon (also favicon-32.png, apple-touch-icon.png, icon-*.png)
+│   ├── sw.js                 # service worker that shows push notifications
+│   ├── manifest.webmanifest  # lets people install the app
 │   └── vendor/               # SortableJS (MIT), self-hosted
 ├── src/
 │   ├── api.js                # API logic shared by both hosts
-│   └── worker.js             # Cloudflare Worker entry point
+│   ├── push.js               # notifications: Web Push, alert checks every minute
+│   └── worker.js             # Cloudflare Worker entry point (requests + Cron Trigger)
 ├── netlify/
 │   └── functions/
 │       └── api.mts           # Netlify wrapper around src/api.js
@@ -143,7 +148,8 @@ STOCK-WATCH/
 | `TWELVEDATA_KEY` | Twelve Data API key (optional) |
 | `FRED_KEY` | FRED API key for index points (optional; free at fredaccount.stlouisfed.org/apikeys) |
 
-4. Every push to `main` deploys automatically. Check the setup at `https://<your-worker>.workers.dev/api/health`, which should return `{"alpaca":true,"td":true}`.
+4. **Notifications (optional):** create a D1 database (**Storage & Databases → D1 → Create**), put its ID in the `d1_databases` entry in `wrangler.jsonc` (binding `DB`), and create the tables with the SQL at the top of `src/push.js`. The every-minute Cron Trigger is already in `wrangler.jsonc`. No keys are needed; without a database the notifications option is simply hidden.
+5. Every push to `main` deploys automatically. Check the setup at `https://<your-worker>.workers.dev/api/health`, which should return `{"alpaca":true,"td":true}`.
 
 On the Workers Free plan, function requests are limited to 100,000 a day (static files are free and unlimited). With the refresh rates above, one tab open during market hours uses about 720 requests an hour.
 
@@ -176,7 +182,10 @@ Open `public/index.html` in a browser, paste your keys into the fields at the to
 - When creating an alert, the falls-to price must be below the current price and the rises-to price above it, so an alert can't fire the instant it's set.
 - Alerts are one-shot: after firing they switch off. Use **Turn back on** in the alert list to re-arm one.
 - Browser notifications are requested the first time you set an alert. If they're blocked, alerts still appear on the page.
-- Alerts run while STOCK Watch is open in a browser tab (it can be in the background). They don't reach you when the page is closed.
+- Alerts run while STOCK Watch is open in a browser tab (it can be in the background).
+- With **notifications turned on**, the server also watches your alerts and sends a push notification within about a minute of a level being crossed, even when the page is closed. Each device you want alerts on needs notifications turned on once.
+- The page keeps the server's copy in step: adding, deleting or re-arming an alert updates it, and alerts the server already sent show as triggered next time you open the page. An alert triggered on the page and on the server uses the same notification, so you don't get it twice.
+- OTC stocks (priced by Twelve Data) alert only while the page is open.
 
 ## Versioning and contributing
 
@@ -194,12 +203,13 @@ Open `public/index.html` in a browser, paste your keys into the fields at the to
 - **Logos are images only.** `/api/logo` passes on PNG, JPEG, WebP or GIF only (never SVG), under 512 KB, with `Content-Security-Policy: default-src 'none'`, so nothing scriptable is ever served from the site's origin.
 - **Browser hardening.** A Content Security Policy limits the page to its own scripts and to the data providers it talks to, and blocks framing (clickjacking), plugins and form submissions elsewhere. API responses carry `nosniff` and `Cross-Origin-Resource-Policy: same-origin`. No third-party scripts are loaded.
 - **Untrusted text.** Names, headlines and messages from the data providers, and anything saved in the browser, are inserted as text rather than HTML. News links are only followed if they are ordinary web addresses, and open in a new tab without access to the page.
-- **Private boards.** Visitors' boards, categories and alerts never leave their browser.
+- **Private boards.** Visitors' boards and categories never leave their browser. Alerts stay in the browser too, unless the visitor turns on notifications: then the server stores that browser's push address and its alerts (symbol, direction and price only) in Cloudflare D1. No names, emails or accounts. Turning notifications off deletes both.
+- **Push notifications.** Messages are encrypted end to end to the visitor's browser (RFC 8291) and signed with the site's own VAPID key (RFC 8292), which the Worker generates on first use and keeps in D1, so there is no push secret to manage. Subscriptions are accepted only for the browser makers' push services (Google, Mozilla, Apple, Microsoft), only from the site's own pages, and push addresses that stop working are deleted automatically.
 - **If a key is exposed**, regenerate it at the provider and update the secret on your host (on Netlify, redeploy afterwards).
 
 ## Known limitations
 
-- Alerts need the page to be open. Alerts that reach your phone with the page closed would need accounts and a server-side scheduler.
+- Notifications with the page closed are checked once a minute, so they can arrive up to a minute after the price crosses. On iPhone and iPad they need STOCK Watch on the Home Screen (iOS 16.4 or later).
 - Boards are per browser and don't sync between devices.
 - Free live stock data comes from one exchange (IEX), so prices can differ by a few cents from the full market price.
 - Alpaca history begins in 2016 (2021 for crypto); Twelve Data fills in older Lifetime data.

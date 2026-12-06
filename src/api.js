@@ -221,7 +221,7 @@ export async function handleApi(request, env, route) {
 
   switch (route) {
     case "health":
-      return json({ alpaca: hasAlpaca, td: !!tdKey, indexes: !!fredKey }, 200, noStore);
+      return json({ alpaca: hasAlpaca, td: !!tdKey, indexes: !!fredKey, push: !!env.DB }, 200, noStore);
 
     case "snapshots": {
       if (!hasAlpaca) return fail("Live prices aren't set up on this site yet.", 503);
