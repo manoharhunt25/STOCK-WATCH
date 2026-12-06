@@ -1262,7 +1262,11 @@ function renderPush(){
       ? "On iPhone and iPad, add STOCK Watch to your Home Screen first: tap Share, then Add to Home Screen, and open it from there. Then turn on notifications here."
       : "This browser can't receive notifications while the page is closed. Alerts still show while it's open.";
     return; }
-  if(Notification.permission==="denied"){ st.textContent="Notifications are blocked for this site. Allow them in your browser's site settings, then come back here."; return; }
+  if(Notification.permission==="denied"){
+    st.textContent=/Android/i.test(navigator.userAgent)
+      ? "Notifications are blocked for this site. On Android: first allow your browser itself to show notifications (Settings, Apps, Chrome, Notifications), then allow them for this site (tap the icon left of the address, then Permissions, Notifications). Reload this page afterwards."
+      : "Notifications are blocked for this site. Allow them in your browser's site settings (the icon left of the address), then reload this page.";
+    return; }
   if(pushSub){ test.hidden=off.hidden=false;
     st.textContent="On for this device. Your alerts arrive even when STOCK Watch is closed: stocks during US trading hours (4 a.m. to 8 p.m. ET), crypto at any time. OTC stock alerts only show while the page is open."; }
   else { on.hidden=false; st.textContent="Get your price alerts on this device even when STOCK Watch is closed. Each device you want alerts on needs this turned on once."; }
