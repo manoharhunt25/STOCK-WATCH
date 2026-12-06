@@ -1,11 +1,12 @@
 // Cloudflare Worker entry point. Static files in public/ are served directly
 // by Cloudflare; this script only runs for /api/* (see wrangler.jsonc).
 import { handleApi } from "./api.js";
+import { handlePush, runAlertCheck } from "./push.js";
 
 export default {
   /**
    * @param {Request} request
-   * @param {{ASSETS: Fetcher, API_LIMIT?: RateLimit, TD_LIMIT?: RateLimit, ALPACA_KEY_ID?: string, ALPACA_SECRET?: string, TWELVEDATA_KEY?: string}} env
+   * @param {{ASSETS: Fetcher, API_LIMIT?: RateLimit, TD_LIMIT?: RateLimit, ALPACA_KEY_ID?: string, ALPACA_SECRET?: string, TWELVEDATA_KEY?: string, DB?: D1Database}} env
    * @param {ExecutionContext} ctx
    */
   async fetch(request, env, ctx) {
@@ -28,6 +29,9 @@ export default {
       }
     }
 
+    // Notification subscriptions and alert syncing (never cached)
+    if (route === "push") return handlePush(request, env);
+
     // Share short-lived responses between visitors through Cloudflare's edge
     // cache (honours s-maxage; caching is skipped on workers.dev hostnames).
     const cache = caches.default;
@@ -40,5 +44,13 @@ export default {
       ctx.waitUntil(cache.put(request, res.clone()));
     }
     return res;
+  },
+
+  /**
+   * Cron Trigger (every minute): check watched price alerts and send push notifications.
+   * @param {ScheduledController} controller
+   */
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(runAlertCheck(env, new Date(controller.scheduledTime)).then((r) => { if (r.fired) console.log("alerts", JSON.stringify(r)); }));
   },
 };

@@ -20,5 +20,11 @@
     { "name": "API_LIMIT", "namespace_id": "1701", "simple": { "limit": 150, "period": 60 } },
     { "name": "TD_LIMIT", "namespace_id": "1702", "simple": { "limit": 20, "period": 60 } }
   ],
+  // Push-notification subscriptions and the alerts they watch. Tables are listed in src/push.js.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "stock-watch-alerts", "database_id": "906ea0fc-8dfe-4ebf-9179-1b459c1fd0be" }
+  ],
+  // Check watched alerts every minute (stocks 4:00-20:00 ET on weekdays, crypto around the clock)
+  "triggers": { "crons": ["* * * * *"] },
   "observability": { "enabled": true }
 }
