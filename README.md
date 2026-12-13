@@ -11,7 +11,7 @@ A live market board you build yourself. Add the stocks, ETFs and crypto you care
 
 Every visitor starts with an empty board. Boards, categories and alerts are saved in each visitor's own browser, so you can share the link and everyone gets their own. Nobody needs an API key: the data keys live on the server.
 
-**New in 2.0:** a redesigned interface with a light/dark toggle, company and coin logos, headlines from major outlets, "as of" ages on every card, and price alerts that reach your phone or computer even when STOCK Watch is closed. See the [changelog](CHANGELOG.md).
+**New in 2.0:** a redesigned interface with a light/dark toggle, company and coin logos, a heatmap of your whole portfolio for any period, headlines from major outlets, "as of" ages on every card, and price alerts that reach your phone or computer even when STOCK Watch is closed. See the [changelog](CHANGELOG.md).
 
 ## Screenshots
 
@@ -39,6 +39,7 @@ Every visitor starts with an empty board. Boards, categories and alerts are save
 - **Custom categories.** Create, rename and delete categories (for example "Long term", "Earnings this week", "Crypto"). The board shows a section per category, with filter chips to focus on one.
 - **Drag to arrange.** Drag cards to reorder them or move them between categories, on desktop or touch. Each card's detail view also has a category picker and **Move earlier / Move later** buttons.
 - **Two-way price alerts.** For any symbol, set a *falls to* price below the current price, a *rises to* price above it, or both. When the price crosses a level you get an on-page alert, a browser notification and a short sound. Alert levels are drawn on the chart, and the **Alerts** panel lists every alert with its status. Triggered alerts turn off and can be turned back on.
+- **Heatmap.** Switch the board to **Heatmap** to see every symbol as a tile coloured by how much it moved: red for losses, green for gains, deeper for bigger moves. Pick the period (1D, 5D, 1M, 3M, 6M, YTD, 1Y, 5Y or your own dates), the whole board, one category or hand-picked symbols, and equal-size tiles or tiles sized by **your holdings** (enter the shares you own in each symbol's detail view). Hover a tile, or tap it on a phone, for the logo, company name, the price at the start and end of the period, the change and your holding's value. Tiles are grouped by category, and the colour scale widens for longer periods.
 - **Notifications when the page is closed.** Turn on notifications in **Alerts** and your alerts reach that phone or computer even with STOCK Watch closed: the server checks prices every minute (stocks 4 a.m. to 8 p.m. ET on weekdays, crypto around the clock) and sends a standard web push notification. Tapping it opens that symbol. Works in Chrome, Edge and Firefox on desktop and Android, and in Safari on Mac; on iPhone and iPad, add STOCK Watch to the Home Screen first. No account or email needed.
 - **Installable.** Add STOCK Watch to your phone's Home Screen or install it from the browser to use it like an app.
 - **Live prices, light on requests.** While the page is in view during market hours, stocks refresh every 5 seconds and crypto every 5 seconds. In a background tab both slow to every 30 seconds, and when the market is closed stocks refresh every 5 minutes. Crypto comes straight from Alpaca's public feed, so it costs the server nothing. OTC stocks refresh every 2 minutes during market hours.
@@ -55,7 +56,7 @@ Every visitor starts with an empty board. Boards, categories and alerts are save
 
 ```mermaid
 flowchart LR
-    B[Visitor's browser<br/>public/index.html<br/>board saved in localStorage] -->|/api/snapshots, /api/bars, /api/asset<br/>/api/news, /api/logo, /api/indexes<br/>/api/quote, /api/td| W[Cloudflare Worker<br/>src/worker.js → src/api.js]
+    B[Visitor's browser<br/>public/index.html<br/>board saved in localStorage] -->|/api/snapshots, /api/bars, /api/asset, /api/history<br/>/api/news, /api/logo, /api/indexes, /api/push<br/>/api/quote, /api/td| W[Cloudflare Worker<br/>src/worker.js → src/api.js]
     B -.->|crypto prices, public feed| A
     W -->|keys from secrets| A[Alpaca Market Data<br/>stocks, crypto, symbol lookup]
     W -->|key from secrets| T[Twelve Data<br/>OTC quotes, pre-2016 history]
@@ -211,6 +212,7 @@ Open `public/index.html` in a browser, paste your keys into the fields at the to
 
 - Notifications with the page closed are checked once a minute, so they can arrive up to a minute after the price crosses. On iPhone and iPad they need STOCK Watch on the Home Screen (iOS 16.4 or later).
 - Boards are per browser and don't sync between devices.
+- In the heatmap, OTC stocks show only for 1D; longer periods use Alpaca history, which starts in 2016.
 - Free live stock data comes from one exchange (IEX), so prices can differ by a few cents from the full market price.
 - Alpaca history begins in 2016 (2021 for crypto); Twelve Data fills in older Lifetime data.
 - Prices outside regular trading hours reflect the last trade.
