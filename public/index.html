@@ -137,8 +137,35 @@ h1{font:800 20px/1 var(--font);letter-spacing:-.01em;margin:0}
 .hint{font-size:12px;color:var(--muted);margin:10px 0 0}
 .view-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
 
+/* Paper trading: practice account kept in this browser */
+.paper{margin-top:18px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.paper>*{min-width:0}
+.pp-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.pp-sum div{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);padding:14px 16px;display:grid;gap:4px;box-shadow:var(--shadow)}
+.pp-sum span{font-size:12px;font-weight:600;color:var(--muted)}
+.pp-sum b{font:800 22px/1.1 var(--font);letter-spacing:-.015em;font-variant-numeric:tabular-nums}
+.pp-sum b.up{color:var(--up)} .pp-sum b.dn{color:var(--down)}
+.pp-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);padding:6px 8px;box-shadow:var(--shadow)}
+.pp-card h3{font:800 15px/1.2 var(--font);margin:10px 8px}
+.pp-pos{width:100%;border-collapse:collapse;font-size:13px}
+.pp-pos th{font:700 12px var(--font);color:var(--muted);text-align:right;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.pp-pos th:first-child,.pp-pos td:first-child{text-align:left}
+.pp-pos td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pp-pos tr:last-child td{border-bottom:0}
+.pp-pos tbody tr{cursor:pointer} .pp-pos tbody tr:hover td{background:var(--panel-2)}
+.pp-pos .who{display:flex;align-items:center;gap:10px}
+.pp-pos .who .logo-av{width:30px;height:30px;font-size:11px}
+.pp-pos .who small{display:block;color:var(--muted);font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.pp-pos td.up{color:var(--up);font-weight:700} .pp-pos td.dn{color:var(--down);font-weight:700}
+.pp-empty{padding:18px 10px;color:var(--muted);font-size:13px}
+.pp-foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.side.buy{color:var(--up);font-weight:800} .side.sell{color:var(--down);font-weight:800}
+.pt-form{display:grid;gap:8px}
+.pt-form .row-gap .field{width:120px}
+.pt-est{font-size:12px;color:var(--muted)}
+
 /* Heatmap: tiles sized by holding (or equal), coloured by change over the chosen period */
-.heat{margin-top:18px;display:grid;gap:12px}
+.heat{margin-top:18px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .heat-ctl{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
 .heat-ctl label{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--muted)}
 .heat-ctl .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
@@ -410,6 +437,7 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
     <div class="seg" id="boardView" role="group" aria-label="Board view">
       <button type="button" data-v="cards" aria-pressed="true">Cards</button>
       <button type="button" data-v="heat" aria-pressed="false">Heatmap</button>
+      <button type="button" data-v="paper" aria-pressed="false">Paper trading</button>
     </div>
   </div>
   <div class="chips" id="chips"></div>
@@ -435,6 +463,19 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
     <div class="hm-box"><div class="hm-map" id="hmMap"></div><div class="hm-tip" id="hmTip" hidden></div></div>
     <div class="hm-legend"><span id="hmLo">−3%</span><i id="hmGrad"></i><span id="hmHi">+3%</span></div>
     <p class="hint" id="hmNote"></p>
+  </section>
+  <section class="paper" id="paper" hidden aria-label="Paper trading">
+    <div class="pp-sum" id="ppSum"></div>
+    <div class="pp-card"><h3>Positions</h3><div class="tablewrap" id="ppPos"></div></div>
+    <div class="pp-card"><h3>Orders</h3><div class="tablewrap" id="ppOrders"></div></div>
+    <div class="pp-foot">
+      <p class="hint" style="margin:0">Practice with pretend money. Orders fill instantly at the live price shown on the board, with no fees. To trade, open any symbol on your board and use <b>Paper trade</b>. Your account is saved only in this browser.</p>
+      <div class="row-gap">
+        <select id="ppStart" class="field" aria-label="Starting cash"><option value="10000">$10,000</option><option value="100000" selected>$100,000</option><option value="1000000">$1,000,000</option></select>
+        <button class="btn" type="button" id="ppReset">Start over</button>
+      </div>
+    </div>
+    <p class="msg" id="ppMsg"></p>
   </section>
 </div>
 
@@ -502,6 +543,22 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
         </form>
         <div class="msg" id="alMsg" role="status" aria-live="polite"></div>
         <ul class="alist" id="alList"></ul>
+      </div>
+      <div class="panel" id="tradePanel">
+        <h3>Paper trade</h3>
+        <p id="ptPos">Practice buying and selling with pretend money.</p>
+        <form class="pt-form" id="ptForm" autocomplete="off" novalidate>
+          <div class="seg" id="ptSide" role="group" aria-label="Buy or sell">
+            <button type="button" data-s="buy" aria-pressed="true">Buy</button><button type="button" data-s="sell" aria-pressed="false">Sell</button>
+          </div>
+          <div class="row-gap">
+            <input id="ptQty" class="field" type="number" min="0" step="any" inputmode="decimal" placeholder="Quantity" aria-label="Quantity">
+            <button class="btn small" type="button" id="ptMax">Max</button>
+            <button class="btn primary" type="submit" id="ptGo">Buy</button>
+          </div>
+          <span class="pt-est" id="ptEst"></span>
+          <p class="msg" id="ptMsg" role="status" aria-live="polite"></p>
+        </form>
       </div>
       <div class="panel" id="holdPanel">
         <h3>Your holding</h3>
@@ -1372,6 +1429,117 @@ async function initPush(){
   renderPush();
 }
 
+// ---------- Paper trading ----------
+// A practice account in this browser: pretend cash, market orders that fill at the live
+// price, average-cost positions, realized and unrealized gains. No server involved.
+const PP_KEY="sw.paper.v1";
+function ppFresh(start){ return {start,cash:start,positions:{},orders:[],realized:0,created:Date.now()}; }
+let paper=(()=>{ try{ const p=JSON.parse(store.get(PP_KEY)||"null");
+  if(p&&isFinite(p.cash)&&p.positions&&Array.isArray(p.orders)) return {...ppFresh(+p.start||100000),...p,orders:p.orders.slice(-500)}; }catch(e){} return ppFresh(100000); })();
+const savePaper=()=>store.set(PP_KEY,JSON.stringify(paper));
+let ptSide="buy";
+const ppMoney=v=>(v<0?"−":"")+"$"+Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const ppQty=q=>(+q.toFixed(6)).toLocaleString("en-US",{maximumFractionDigits:6});
+const ppSigned=v=>(v>0?"+":"")+ppMoney(v);
+const ppPct=v=>(v>0?"+":v<0?"−":"")+Math.abs(v).toFixed(2)+"%";
+const ppPx=key=>{ const s=S.get(key); return s&&s.price!=null&&isFinite(s.price)?s.price:null; };
+function ppTotals(){
+  let invested=0, cost=0;
+  for(const [k,pos] of Object.entries(paper.positions)){ const px=ppPx(k)??pos.avg; invested+=pos.qty*px; cost+=pos.qty*pos.avg; }
+  const equity=paper.cash+invested;
+  return {equity,invested,unreal:invested-cost,total:equity-paper.start};
+}
+function ppOrder(key,side,qty){
+  const px=ppPx(key), it=itemByKey(key);
+  if(px==null) throw new Error("There's no live price for this symbol yet. Try again in a moment.");
+  if(!(qty>0)||!isFinite(qty)) throw new Error("Type a quantity greater than zero.");
+  qty=+qty.toFixed(6);
+  const pos=paper.positions[key]||{qty:0,avg:0};
+  if(side==="buy"){
+    const total=qty*px; if(total>paper.cash+1e-6) throw new Error(`That costs ${ppMoney(total)}, but you have ${ppMoney(paper.cash)} in cash.`);
+    pos.avg=(pos.qty*pos.avg+total)/(pos.qty+qty); pos.qty=+(pos.qty+qty).toFixed(6); paper.cash-=total; paper.positions[key]=pos;
+  } else {
+    if(qty>pos.qty+1e-9) throw new Error(pos.qty?`You own ${ppQty(pos.qty)}, so you can't sell ${ppQty(qty)}.`:"You don't own any of this yet.");
+    paper.realized+=qty*(px-pos.avg); paper.cash+=qty*px; pos.qty=+(pos.qty-qty).toFixed(6);
+    if(pos.qty<=1e-9) delete paper.positions[key]; else paper.positions[key]=pos;
+  }
+  paper.cash=+paper.cash.toFixed(6);
+  const o={id:uid(),t:Date.now(),key,sym:it?.sym||symOf(key),side,qty,px}; paper.orders.push(o); if(paper.orders.length>500) paper.orders.shift();
+  savePaper(); return o;
+}
+// Detail view panel
+function updateTrade(){
+  if(!cur.sym) return; const key=cur.sym, pos=paper.positions[key], px=ppPx(key);
+  $("ptSide").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.s===ptSide)));
+  $("ptGo").textContent=(ptSide==="buy"?"Buy ":"Sell ")+symOf(key);
+  $("ptPos").textContent = pos
+    ? `You own ${ppQty(pos.qty)} at an average of ${fmtPx(pos.avg)}${px!=null?`, now worth ${ppMoney(pos.qty*px)} (${ppSigned(pos.qty*(px-pos.avg))})`:""}. Cash: ${ppMoney(paper.cash)}.`
+    : `You don't own any yet. Cash: ${ppMoney(paper.cash)}.`;
+  const q=+$("ptQty").value;
+  $("ptEst").textContent = q>0&&px!=null ? `About ${ppMoney(q*px)} at ${fmtPx(px)}${ptSide==="buy"&&q*px>paper.cash?" (more than your cash)":""}.` : px==null?"Waiting for a live price.":"";
+}
+$("ptSide").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; ptSide=b.dataset.s; $("ptMsg").textContent=""; updateTrade(); });
+$("ptQty").addEventListener("input",updateTrade);
+$("ptMax").addEventListener("click",()=>{ const px=ppPx(cur.sym); if(px==null) return;
+  const max=ptSide==="buy"?Math.floor(paper.cash/px*1e6)/1e6:(paper.positions[cur.sym]?.qty||0);
+  $("ptQty").value=max>0?String(+max.toFixed(6)):""; updateTrade(); });
+$("ptForm").addEventListener("submit",e=>{ e.preventDefault(); const m=$("ptMsg");
+  try{ const o=ppOrder(cur.sym,ptSide,+$("ptQty").value);
+    m.className="msg ok"; m.textContent=`${o.side==="buy"?"Bought":"Sold"} ${ppQty(o.qty)} ${o.sym} at ${fmtPx(o.px)} (${ppMoney(o.qty*o.px)}).`;
+    $("ptQty").value=""; updateTrade(); if(boardView==="paper") renderPaper(); }
+  catch(err){ m.className="msg err"; m.textContent=err.message; } });
+// Board view
+function renderPaper(){
+  if(boardView!=="paper") return;
+  const t=ppTotals(), cls=v=>v>0?"up":v<0?"dn":"";
+  const box=(label,val,c)=>{ const d=document.createElement("div"); const sp=document.createElement("span"); sp.textContent=label; const b=document.createElement("b"); b.textContent=val; if(c) b.className=c; d.append(sp,b); return d; };
+  $("ppSum").replaceChildren(
+    box("Account value",ppMoney(t.equity)),
+    box("Cash",ppMoney(paper.cash)),
+    box("Invested",ppMoney(t.invested)),
+    box(`Total gain since start (${ppMoney(paper.start)})`,`${ppSigned(t.total)} · ${ppPct(t.total/paper.start*100)}`,cls(t.total)),
+    box("Open positions",ppSigned(t.unreal),cls(t.unreal)),
+    box("Closed trades",ppSigned(paper.realized),cls(paper.realized)));
+  const keys=Object.keys(paper.positions);
+  if(!keys.length){ const p=document.createElement("p"); p.className="pp-empty"; p.textContent="No positions yet. Open a symbol on your board and use Paper trade to buy your first shares."; $("ppPos").replaceChildren(p); }
+  else {
+    const tb=document.createElement("table"); tb.className="pp-pos";
+    tb.innerHTML="<thead><tr><th>Symbol</th><th>Quantity</th><th>Average cost</th><th>Price</th><th>Value</th><th>Gain</th><th>Gain %</th><th>Share of account</th></tr></thead>";
+    const body=document.createElement("tbody");
+    keys.map(k=>{ const pos=paper.positions[k], px=ppPx(k); return {k,pos,px,val:pos.qty*(px??pos.avg)}; }).sort((a,b)=>b.val-a.val).forEach(({k,pos,px,val})=>{
+      const it=itemByKey(k), tr=document.createElement("tr"), g=px!=null?pos.qty*(px-pos.avg):null;
+      const td=(txt,c)=>{ const d=document.createElement("td"); d.textContent=txt; if(c) d.className=c; tr.append(d); };
+      const who=document.createElement("td"); const w=document.createElement("div"); w.className="who"; const nm=document.createElement("div");
+      const b=document.createElement("b"); b.textContent=symOf(k); const sm=document.createElement("small"); sm.textContent=it?it.name:"Not on your board (no live price)"; nm.append(b,sm);
+      w.append(logoEl(k,symOf(k)),nm); who.append(w); tr.append(who);
+      td(ppQty(pos.qty)); td(fmtPx(pos.avg)); td(px!=null?fmtPx(px):"—"); td(ppMoney(val));
+      td(g==null?"—":ppSigned(g),g==null?"":cls(g)); td(g==null?"—":ppPct((px/pos.avg-1)*100),g==null?"":cls(g)); td((val/t.equity*100).toFixed(1)+"%");
+      if(it) tr.addEventListener("click",()=>openSheet(k));
+      body.append(tr); });
+    tb.append(body); $("ppPos").replaceChildren(tb);
+  }
+  const list=paper.orders.slice(-50).reverse();
+  if(!list.length){ const p=document.createElement("p"); p.className="pp-empty"; p.textContent="Your orders will show here."; $("ppOrders").replaceChildren(p); }
+  else {
+    const tb=document.createElement("table"); tb.className="pp-pos trades";
+    tb.innerHTML="<thead><tr><th>When</th><th>Symbol</th><th>Side</th><th>Quantity</th><th>Price</th><th>Total</th></tr></thead>";
+    const body=document.createElement("tbody");
+    list.forEach(o=>{ const tr=document.createElement("tr"); const td=(txt,c)=>{ const d=document.createElement("td"); d.textContent=txt; if(c) d.className=c; tr.append(d); };
+      td(new Date(o.t).toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})); td(o.sym); td(o.side==="buy"?"Buy":"Sell","side "+o.side);
+      td(ppQty(o.qty)); td(fmtPx(o.px)); td(ppMoney(o.qty*o.px)); body.append(tr); });
+    tb.append(body); $("ppOrders").replaceChildren(tb);
+  }
+  $("ppStart").value=String(paper.start);
+}
+$("ppReset").addEventListener("click",()=>{
+  const start=+$("ppStart").value, m=$("ppMsg");
+  if($("ppReset").dataset.armed!=="1"){ $("ppReset").dataset.armed="1"; $("ppReset").textContent="Tap again to erase and start over";
+    m.className="msg"; m.textContent=`This erases your positions and orders and starts again with ${ppMoney(start)}.`;
+    setTimeout(()=>{ $("ppReset").dataset.armed=""; $("ppReset").textContent="Start over"; },5000); return; }
+  paper=ppFresh(start); savePaper(); $("ppReset").dataset.armed=""; $("ppReset").textContent="Start over";
+  m.className="msg ok"; m.textContent=`New practice account with ${ppMoney(start)}.`; renderPaper(); });
+setInterval(()=>{ if(!document.hidden){ if(boardView==="paper") renderPaper(); if(!$("sheet").hidden) updateTrade(); } },5000);
+
 // ---------- Heatmap ----------
 // Every symbol on the board (or a chosen set) as a tile: size by holding value or equal,
 // colour by the change over the chosen period. 1D uses live prices; longer periods use the
@@ -1379,7 +1547,7 @@ async function initPush(){
 // date's close for a custom range).
 const HM_KEY="sw.heat";
 const hm=Object.assign({period:"1D",from:"",to:"",scope:"all",picks:[],size:"equal"},(()=>{ try{ return JSON.parse(store.get(HM_KEY)||"{}"); }catch(e){ return {}; } })());
-let boardView=store.get("sw.boardview")==="heat"?"heat":"cards";
+let boardView=["heat","paper"].includes(store.get("sw.boardview"))?store.get("sw.boardview"):"cards";
 const HMCACHE=new Map(); let hmData=null, hmReq=0, hmTiles=[], hmTipKey=null;
 const saveHm=()=>store.set(HM_KEY,JSON.stringify(hm));
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
@@ -1592,12 +1760,12 @@ function hmPlace(x,y){ const tip=$("hmTip"), map=$("hmMap"); const w=tip.offsetW
 document.addEventListener("pointerdown",e=>{ const tip=$("hmTip"); if(!tip.hidden&&tip.classList.contains("touch")&&!tip.contains(e.target)&&!e.target.closest(".hm-tile")){ tip.hidden=true; hmTipKey=null; hmTiles.forEach(t=>t.el.classList.remove("on")); } });
 async function hmRefresh(){ if(boardView!=="heat") return; renderHmControls(); hmData=hmRange()?{loading:true}:null; hmLayout(); await hmFetch(); hmLayout(); }
 function applyBoardView(){
-  const heat=boardView==="heat";
+  const heat=boardView==="heat", pp=boardView==="paper";
   $("boardView").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===boardView)));
-  $("board").hidden=heat; $("heat").hidden=!heat; $("dragHint").hidden=heat;
-  if(heat) $("chips").hidden=true;
+  $("board").hidden=heat||pp; $("heat").hidden=!heat; $("paper").hidden=!pp; $("dragHint").hidden=heat||pp;
+  if(heat||pp) $("chips").hidden=true;
 }
-$("boardView").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; boardView=b.dataset.v; store.set("sw.boardview",boardView); renderBoard(); if(boardView==="heat") hmRefresh(); });
+$("boardView").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; boardView=b.dataset.v; store.set("sw.boardview",boardView); renderBoard(); if(boardView==="heat") hmRefresh(); if(boardView==="paper") renderPaper(); });
 $("hmPeriod").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; hm.period=b.dataset.p;
   if(hm.period==="custom"&&!hm.from){ const d=new Date(); d.setMonth(d.getMonth()-3); hm.from=ymd(d); }
   saveHm(); hmRefresh(); });
@@ -1660,7 +1828,7 @@ function updateHold(){
 $("shShares").addEventListener("input",()=>{ const it=itemByKey(cur.sym); if(!it) return; const v=+$("shShares").value;
   if(isFinite(v)&&v>0&&v<1e12) it.shares=v; else delete it.shares; saveBoard(); updateHold(); if(boardView==="heat") hmLayout(); });
 function updatePlace(){
-  updateHold();
+  updateHold(); $("ptQty").value=""; $("ptMsg").textContent=""; updateTrade();
   const it=itemByKey(cur.sym); if(!it) return;
   renderCatSelects(); $("shCat").value=it.cat||"";
   const same=board.items.filter(i=>(i.cat||null)===(it.cat||null)), idx=same.indexOf(it);
@@ -2059,7 +2227,7 @@ detectProxy().then(()=>{
     ["mw.alpacaId","mw.alpacaSecret","mw.twelvedata"].forEach(k=>store.del(k)); }
   else $("keyForm").hidden=false;
   startLive(); otcLoop(); initPush();
-  if(boardView==="heat") hmRefresh();
+  if(boardView==="heat") hmRefresh(); if(boardView==="paper") renderPaper();
   // Opened from a notification (/?open=AAPL): show that symbol, then tidy the address
   const want=new URLSearchParams(location.search).get("open");
   if(want){ history.replaceState(null,"",location.pathname); if(S.has(want)) setTimeout(()=>openSheet(want),300); }
