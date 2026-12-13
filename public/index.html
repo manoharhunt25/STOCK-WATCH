@@ -135,6 +135,44 @@ h1{font:800 20px/1 var(--font);letter-spacing:-.01em;margin:0}
 .chip:hover{color:var(--fg)}
 .chip[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .hint{font-size:12px;color:var(--muted);margin:10px 0 0}
+.view-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
+
+/* Heatmap: tiles sized by holding (or equal), coloured by change over the chosen period */
+.heat{margin-top:18px;display:grid;gap:12px}
+.heat-ctl{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+.heat-ctl label{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--muted)}
+.heat-ctl .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
+.heat-ctl .seg::-webkit-scrollbar{display:none}
+.heat-ctl .seg button{padding:6px 10px;flex:none}
+#hmCustom{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.heat-sum{font-size:13px;color:var(--muted)}
+.heat-sum b{color:var(--fg);font-weight:800}
+.heat-sum .up{color:var(--up)} .heat-sum .dn{color:var(--down)}
+.hm-box{position:relative}
+.hm-map{position:relative;width:100%;border-radius:var(--r-lg);overflow:hidden;background:var(--bg);touch-action:manipulation}
+.hm-msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px;text-align:center;padding:20px;border:1.5px dashed var(--line-2);border-radius:var(--r-lg)}
+.hm-group{position:absolute;pointer-events:none}
+.hm-group span{position:absolute;left:6px;top:2px;font:800 11px/16px var(--font);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 12px)}
+.hm-tile{position:absolute;display:grid;place-content:center;justify-items:center;gap:2px;text-align:center;cursor:pointer;overflow:hidden;
+  border:1px solid var(--bg);box-sizing:border-box;color:#fff;transition:filter .12s ease}
+.hm-tile:hover,.hm-tile.on{filter:brightness(1.12)}
+.hm-tile:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.hm-tile.light{color:#172033}
+.hm-tile .s{font-weight:800;letter-spacing:-.01em;line-height:1.05}
+.hm-tile .p{font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1;opacity:.95}
+.hm-tile .logo-av{box-shadow:none}
+.hm-tip{position:absolute;z-index:3;width:250px;max-width:calc(100% - 16px);background:var(--panel);border:1px solid var(--line);border-radius:var(--r);
+  box-shadow:var(--shadow-lift);padding:12px 14px;display:grid;gap:8px;font-size:13px;pointer-events:none}
+.hm-tip.touch{pointer-events:auto}
+.hm-tip .hd{display:flex;align-items:center;gap:10px;min-width:0}
+.hm-tip .hd b{font:800 16px/1.1 var(--font)}
+.hm-tip .hd small{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-tip dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0}
+.hm-tip dt{color:var(--muted);font-size:12px}
+.hm-tip dd{margin:0;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.hm-tip .chg{justify-self:start}
+.hm-legend{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:600;color:var(--muted)}
+.hm-legend i{flex:0 1 260px;height:8px;border-radius:999px}
 
 .sec{margin-top:24px}
 .sec-head{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
@@ -368,9 +406,36 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
     <div class="gauge" id="gauge"><i class="g-up"></i><i class="g-fl"></i><i class="g-dn"></i></div>
     <span class="num" id="breadthTxt">—</span>
   </div>
+  <div class="view-row">
+    <div class="seg" id="boardView" role="group" aria-label="Board view">
+      <button type="button" data-v="cards" aria-pressed="true">Cards</button>
+      <button type="button" data-v="heat" aria-pressed="false">Heatmap</button>
+    </div>
+  </div>
   <div class="chips" id="chips"></div>
   <p class="hint" id="dragHint"></p>
   <div id="board"></div>
+  <section class="heat" id="heat" hidden aria-label="Heatmap">
+    <div class="heat-ctl">
+      <div class="seg" id="hmPeriod" role="group" aria-label="Period">
+        <button type="button" data-p="1D">1D</button><button type="button" data-p="5D">5D</button><button type="button" data-p="1M">1M</button><button type="button" data-p="3M">3M</button><button type="button" data-p="6M">6M</button><button type="button" data-p="YTD">YTD</button><button type="button" data-p="1Y">1Y</button><button type="button" data-p="5Y">5Y</button><button type="button" data-p="custom">Custom</button>
+      </div>
+      <div id="hmCustom" hidden>
+        <label>From <input type="date" id="hmFrom" class="field" min="2016-01-04"></label>
+        <label>To <input type="date" id="hmTo" class="field" min="2016-01-05"></label>
+        <button class="btn small primary" type="button" id="hmApply">Show</button>
+      </div>
+      <label>Show <select id="hmScope" class="field"></select></label>
+      <div class="seg" id="hmSize" role="group" aria-label="Tile size">
+        <button type="button" data-s="equal">Equal size</button><button type="button" data-s="hold">By my holdings</button>
+      </div>
+    </div>
+    <div class="chips" id="hmPick" hidden></div>
+    <div class="heat-sum" id="hmSum" role="status" aria-live="polite"></div>
+    <div class="hm-box"><div class="hm-map" id="hmMap"></div><div class="hm-tip" id="hmTip" hidden></div></div>
+    <div class="hm-legend"><span id="hmLo">−3%</span><i id="hmGrad"></i><span id="hmHi">+3%</span></div>
+    <p class="hint" id="hmNote"></p>
+  </section>
 </div>
 
 <!-- Detail: chart, category, price alerts -->
@@ -437,6 +502,11 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
         </form>
         <div class="msg" id="alMsg" role="status" aria-live="polite"></div>
         <ul class="alist" id="alList"></ul>
+      </div>
+      <div class="panel" id="holdPanel">
+        <h3>Your holding</h3>
+        <label class="row-gap"><span class="msg">Shares or coins you own</span><input id="shShares" class="field" type="number" min="0" step="any" inputmode="decimal" placeholder="0" style="width:130px"></label>
+        <p id="shHold">Sizes this symbol by its value in the heatmap. Saved only in this browser.</p>
       </div>
       <div class="panel" id="placePanel">
         <h3>Category and order</h3>
@@ -582,7 +652,9 @@ function cleanItem(i){
   if(!i||typeof i!=="object") return null;
   const kind=i.kind==="crypto"?"crypto":"stock", sym=String(i.sym||"").toUpperCase();
   if(kind==="stock"? !TICKER.test(sym) : !COIN.test(sym)) return null;
-  return {key:kind==="crypto"?sym+"/USD":sym, sym, kind, name:String(i.name||sym).slice(0,80), otc:!!i.otc, cat:i.cat?String(i.cat):null};
+  const out={key:kind==="crypto"?sym+"/USD":sym, sym, kind, name:String(i.name||sym).slice(0,80), otc:!!i.otc, cat:i.cat?String(i.cat):null};
+  const sh=+i.shares; if(isFinite(sh)&&sh>0&&sh<1e12) out.shares=sh;
+  return out;
 }
 function loadBoard(){
   try{
@@ -673,6 +745,7 @@ function syncTheme(){
   const t=effectiveTheme(), next=t==="dark"?"light":"dark", b=$("themeBtn");
   b.innerHTML=t==="dark"?SUN:MOON; b.setAttribute("aria-label","Switch to "+next+" theme"); b.title="Switch to "+next+" theme";
   $("themeColor").setAttribute("content",t==="dark"?"#10151f":"#f4f6fa");
+  try{ if(boardView==="heat") hmPaint(); }catch(e){ /* heatmap not set up yet during start-up */ }
 }
 $("themeBtn").addEventListener("click",()=>{ const next=effectiveTheme()==="dark"?"light":"dark";
   document.documentElement.dataset.theme=next; store.set("sw.theme",next); syncTheme(); });
@@ -1299,6 +1372,247 @@ async function initPush(){
   renderPush();
 }
 
+// ---------- Heatmap ----------
+// Every symbol on the board (or a chosen set) as a tile: size by holding value or equal,
+// colour by the change over the chosen period. 1D uses live prices; longer periods use the
+// close on the period's start date from /api/history, against the live price (or the end
+// date's close for a custom range).
+const HM_KEY="sw.heat";
+const hm=Object.assign({period:"1D",from:"",to:"",scope:"all",picks:[],size:"equal"},(()=>{ try{ return JSON.parse(store.get(HM_KEY)||"{}"); }catch(e){ return {}; } })());
+let boardView=store.get("sw.boardview")==="heat"?"heat":"cards";
+const HMCACHE=new Map(); let hmData=null, hmReq=0, hmTiles=[], hmTipKey=null;
+const saveHm=()=>store.set(HM_KEY,JSON.stringify(hm));
+const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const niceDate=s=>new Date(s+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
+function hmRange(){
+  if(hm.period==="custom") return hm.from?{start:hm.from,end:hm.to&&hm.to<ymd(new Date())?hm.to:""}:null;
+  const d=new Date();
+  switch(hm.period){
+    case "5D": d.setDate(d.getDate()-7); break;
+    case "1M": d.setMonth(d.getMonth()-1); break;
+    case "3M": d.setMonth(d.getMonth()-3); break;
+    case "6M": d.setMonth(d.getMonth()-6); break;
+    case "YTD": d.setMonth(0,0); break;          // Dec 31 of last year
+    case "1Y": d.setFullYear(d.getFullYear()-1); break;
+    case "5Y": d.setFullYear(d.getFullYear()-5); break;
+    default: return null;                          // 1D: live data only
+  }
+  return {start:ymd(d)<"2016-01-04"?"2016-01-04":ymd(d),end:""};
+}
+// Colour scale: how big a move counts as "deep red/green" grows with the period
+function hmScale(){ const r=hmRange(); if(!r) return 3;
+  const days=((r.end?Date.parse(r.end):Date.now())-Date.parse(r.start))/864e5;
+  return days<=8?5:days<=40?10:days<=100?15:days<=200?20:days<=400?30:days<=1200?60:100; }
+const DARK_NEUTRAL=[59,68,86], LIGHT_NEUTRAL=[201,206,216];
+const NEG=[[229,104,111],[206,48,58]], POS=[[70,178,122],[16,146,82]];
+function hmColor(p,scale){
+  const neutral=effectiveTheme()==="dark"?DARK_NEUTRAL:LIGHT_NEUTRAL;
+  if(p==null) return {bg:`rgb(${neutral})`,light:effectiveTheme()!=="dark"};
+  const t=Math.max(-1,Math.min(1,p/scale)), a=Math.abs(t), [soft,deep]=t<0?NEG:POS;
+  const mix=(x,y,k)=>x.map((v,i)=>Math.round(v+(y[i]-v)*k));
+  const c=a<.5?mix(neutral,soft,a/.5):mix(soft,deep,(a-.5)/.5);
+  const lum=(.299*c[0]+.587*c[1]+.114*c[2]);
+  return {bg:`rgb(${c})`,light:lum>170};
+}
+function hmItems(){
+  let list=board.items;
+  if(hm.scope==="pick") list=list.filter(i=>hm.picks.includes(i.key));
+  else if(hm.scope.startsWith("cat:")){ const id=hm.scope.slice(4)||null; list=list.filter(i=>(i.cat||null)===(id==="none"?null:id)); }
+  return list;
+}
+function renderHmControls(){
+  $("hmPeriod").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.p===hm.period)));
+  $("hmSize").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.s===hm.size)));
+  $("hmCustom").hidden=hm.period!=="custom";
+  $("hmTo").max=$("hmFrom").max=ymd(new Date()); $("hmFrom").value=hm.from; $("hmTo").value=hm.to;
+  const sel=$("hmScope"), opts=[["all","Whole board"]];
+  if(board.cats.length) sections().forEach(c=>{ if(board.items.some(i=>(i.cat||null)===c.id)) opts.push(["cat:"+(c.id??"none"),c.name]); });
+  opts.push(["pick","Choose symbols…"]);
+  if(!opts.some(o=>o[0]===hm.scope)) hm.scope="all";
+  sel.replaceChildren(...opts.map(([v,t])=>{ const o=document.createElement("option"); o.value=v; o.textContent=t; return o; })); sel.value=hm.scope;
+  const pick=$("hmPick"); pick.hidden=hm.scope!=="pick";
+  if(hm.scope==="pick") pick.replaceChildren(...board.items.map(i=>{ const b=document.createElement("button"); b.type="button"; b.className="chip"; b.textContent=i.sym;
+    b.setAttribute("aria-pressed",String(hm.picks.includes(i.key)));
+    b.onclick=()=>{ hm.picks=hm.picks.includes(i.key)?hm.picks.filter(k=>k!==i.key):[...hm.picks,i.key]; saveHm(); renderHmControls(); hmRefresh(); }; return b; }));
+}
+async function hmFetch(){
+  const r=hmRange(); if(!r){ hmData=null; return; }
+  const keys=hmItems().filter(i=>!i.otc).map(i=>i.key).sort();
+  const ck=`${r.start}|${r.end}|${keys.join(",")}`, hit=HMCACHE.get(ck);
+  if(hit&&Date.now()-hit.at<10*60e3){ hmData=hit.data; return; }
+  const id=++hmReq; hmData={loading:true};
+  hmMsg("Loading prices for this period…");
+  if(!onHttp||!PROXY.alpaca&&keys.some(k=>!k.includes("/"))){ hmData={error:"Longer periods need the hosted site's data connection."}; return; }
+  const stocks=keys.filter(k=>!k.includes("/")), coins=keys.filter(k=>k.includes("/")), chunks=[];
+  for(let i=0;i<stocks.length;i+=80) chunks.push(stocks.slice(i,i+80));
+  for(let i=0;i<coins.length;i+=40) chunks.push(coins.slice(i,i+40));
+  try{
+    const parts=await Promise.all(chunks.map(c=>fetch("/api/history?"+new URLSearchParams({symbols:c.join(","),start:r.start,...(r.end?{end:r.end}:{})})).then(async res=>{
+      const j=await res.json().catch(()=>({})); if(!res.ok) throw new Error(j.message||"Couldn't load this period."); return j; })));
+    if(id!==hmReq) return;
+    hmData=Object.assign({},...parts); HMCACHE.set(ck,{at:Date.now(),data:hmData});
+  }catch(e){ if(id===hmReq) hmData={error:e.message}; }
+}
+// Reference and end price for one symbol in the current period
+function hmPoint(it){
+  const s=S.get(it.key);
+  if(hm.period==="1D") return s&&s.price!=null&&s.prev? {ref:s.prev,end:s.price,refLbl:"Previous close",endLbl:"Now"} : null;
+  if(it.otc||!hmData||hmData.loading||hmData.error) return null;
+  const d=hmData[it.key]; if(!d?.start) return null;
+  const r=hmRange();
+  if(r.end){ if(!d.end) return null; return {ref:d.start.c,end:d.end.c,refLbl:"Close "+niceDate(d.start.d),endLbl:"Close "+niceDate(d.end.d)}; }
+  if(s?.price==null) return null;
+  return {ref:d.start.c,end:s.price,refLbl:"Close "+niceDate(d.start.d),endLbl:"Now"};
+}
+// Squarified treemap (Bruls et al.): rows of tiles that stay close to square
+function squarify(nodes,x,y,w,h){
+  const total=nodes.reduce((a,n)=>a+n.w,0), out=[]; if(!total||w<=0||h<=0) return out;
+  const vals=nodes.map(n=>n.w*w*h/total); let rect={x,y,w,h}, row=[];
+  const worst=(r,side)=>{ const sum=r.reduce((a,i)=>a+vals[i],0), mx=Math.max(...r.map(i=>vals[i])), mn=Math.min(...r.map(i=>vals[i]));
+    return Math.max(side*side*mx/(sum*sum),(sum*sum)/(side*side*mn)); };
+  const flush=()=>{ const sum=row.reduce((a,i)=>a+vals[i],0); if(!sum) return;
+    if(rect.w>=rect.h){ const cw=sum/rect.h; let yy=rect.y; row.forEach(i=>{ const hh=vals[i]/cw; out.push({n:nodes[i],x:rect.x,y:yy,w:cw,h:hh}); yy+=hh; }); rect={x:rect.x+cw,y:rect.y,w:rect.w-cw,h:rect.h}; }
+    else { const rh=sum/rect.w; let xx=rect.x; row.forEach(i=>{ const ww=vals[i]/rh; out.push({n:nodes[i],x:xx,y:rect.y,w:ww,h:rh}); xx+=ww; }); rect={x:rect.x,y:rect.y+rh,w:rect.w,h:rect.h-rh}; }
+    row=[]; };
+  for(let i=0;i<vals.length;){ const side=Math.min(rect.w,rect.h);
+    if(!row.length||worst([...row,i],side)<=worst(row,side)){ row.push(i); i++; } else flush(); }
+  flush(); return out;
+}
+function hmMsg(t){ const m=document.createElement("div"); m.className="hm-msg"; m.textContent=t; const map=$("hmMap"); map.style.height="220px"; map.replaceChildren(m); $("hmTip").hidden=true; }
+// Build tiles (positions); hmPaint() fills colours and numbers and runs again as prices move
+function hmLayout(){
+  if(boardView!=="heat") return;
+  const map=$("hmMap"), items=hmItems(); hmTiles=[]; $("hmTip").hidden=true; hmTipKey=null;
+  if(hm.scope==="pick"&&!items.length){ hmMsg("Choose the symbols to include, above."); hmSummary([]); return; }
+  if(!items.length){ hmMsg("Nothing to show here yet."); hmSummary([]); return; }
+  if(hmData?.loading){ hmMsg("Loading prices for this period…"); return; }
+  if(hmData?.error){ hmMsg(hmData.error); hmSummary([]); return; }
+  if(hm.period==="custom"&&!hmRange()){ hmMsg("Pick a start date (and an end date if you like), then press Show."); hmSummary([]); return; }
+  let nodes=items.map(it=>({it,w:1}));
+  let note="";
+  if(hm.size==="hold"){
+    const held=nodes.filter(n=>n.it.shares>0);
+    if(!held.length) note="Add the shares you own in each symbol's detail view (tap a card, then Your holding) to size tiles by holding. Showing equal sizes for now.";
+    else { const skipped=nodes.length-held.length; nodes=held.map(n=>{ const s=S.get(n.it.key); return {...n,w:Math.max(n.it.shares*(s?.price||0),1e-9)}; });
+      if(skipped) note=`${skipped} symbol${skipped>1?"s":""} without shares entered ${skipped>1?"are":"is"} left out of this view.`; }
+  }
+  if(!note&&items.some(i=>i.otc)&&hm.period!=="1D") note="OTC stocks show grey for periods longer than 1D.";
+  $("hmNote").textContent=note;
+  const W=map.clientWidth||600, H=Math.round(W<560?Math.max(420,W*1.3):Math.min(640,Math.max(380,W*.52)));
+  map.style.height=H+"px";
+  // Group by category when showing the whole board and there's more than one category
+  const groups=[]; if(hm.scope==="all"&&board.cats.length){ for(const sec of sections()){ const g=nodes.filter(n=>(n.it.cat||null)===sec.id); if(g.length) groups.push({name:sec.name,nodes:g,w:g.reduce((a,n)=>a+n.w,0)}); } }
+  else groups.push({name:"",nodes,w:nodes.reduce((a,n)=>a+n.w,0)});
+  groups.sort((a,b)=>b.w-a.w); groups.forEach(g=>g.nodes.sort((a,b)=>b.w-a.w));
+  const frag=document.createDocumentFragment();
+  const labelled=groups.length>1;
+  for(const gr of squarify(groups,0,0,W,H)){
+    const g=gr.n, top=labelled&&gr.h>60&&gr.w>70?18:0;
+    if(top){ const el=document.createElement("div"); el.className="hm-group"; Object.assign(el.style,{left:gr.x+"px",top:gr.y+"px",width:gr.w+"px",height:gr.h+"px"});
+      const sp=document.createElement("span"); sp.textContent=g.name; el.append(sp); frag.append(el); }
+    for(const t of squarify(g.nodes,gr.x,gr.y+top,gr.w,gr.h-top)){
+      const it=t.n.it, el=document.createElement("button"); el.type="button"; el.className="hm-tile";
+      Object.assign(el.style,{left:t.x+"px",top:t.y+"px",width:t.w+"px",height:t.h+"px"});
+      const m=Math.min(t.w,t.h), big=t.w>=70&&t.h>=78, mid=t.w>=38&&t.h>=30;
+      if(big){ const lg=logoEl(it.key,it.sym); const sz=Math.round(Math.min(44,Math.max(22,m*.24))); lg.style.width=lg.style.height=sz+"px"; lg.style.fontSize=Math.round(sz*.34)+"px"; el.append(lg); }
+      const sym=document.createElement("span"); sym.className="s"; sym.textContent=it.sym; sym.style.fontSize=Math.round(Math.max(10,Math.min(28,m/(big?4.6:3.4))))+"px";
+      const pc=document.createElement("span"); pc.className="p"; pc.style.fontSize=Math.round(Math.max(9,Math.min(20,m/(big?6.4:4.8))))+"px";
+      if(mid) el.append(sym,pc);
+      el.setAttribute("aria-label",it.sym);
+      el.addEventListener("pointerenter",e=>{ if(e.pointerType==="mouse") hmTip(it.key,el,e); });
+      el.addEventListener("pointermove",e=>{ if(e.pointerType==="mouse") hmTipMove(e); });
+      el.addEventListener("pointerleave",e=>{ if(e.pointerType==="mouse"){ $("hmTip").hidden=true; hmTipKey=null; } });
+      el.addEventListener("focus",()=>hmTip(it.key,el,null));
+      el.addEventListener("blur",()=>{ if(!$("hmTip").classList.contains("touch")){ $("hmTip").hidden=true; hmTipKey=null; } });
+      el.addEventListener("click",e=>{
+        // Mouse: open details. Touch: first tap shows the card, second tap (or its button) opens details
+        if(e.pointerType==="mouse"||e.detail===0&&!matchMedia("(hover:none)").matches){ openSheet(it.key); return; }
+        if(hmTipKey===it.key&&$("hmTip").classList.contains("touch")) { openSheet(it.key); return; }
+        hmTip(it.key,el,null,true);
+      });
+      hmTiles.push({key:it.key,el,sym,pc,it,big,mid}); frag.append(el);
+    }
+  }
+  map.replaceChildren(frag); hmPaint();
+}
+function hmPaint(){
+  if(boardView!=="heat"||!hmTiles.length) return;
+  const scale=hmScale(), pts=[];
+  for(const t of hmTiles){
+    const p=hmPoint(t.it), chg=p?(p.end/p.ref-1)*100:null, c=hmColor(chg,scale);
+    t.el.style.background=c.bg; t.el.classList.toggle("light",c.light);
+    t.pc.textContent=chg==null?"—":(chg>0?"+":chg<0?"−":"")+Math.abs(chg).toFixed(2)+"%";
+    t.el.setAttribute("aria-label",`${t.it.sym} ${t.pc.textContent}`);
+    pts.push({it:t.it,p,chg});
+  }
+  hmSummary(pts);
+  const neg=hmColor(-scale,scale).bg, mid=hmColor(0,scale).bg, pos=hmColor(scale,scale).bg;
+  $("hmGrad").style.background=`linear-gradient(90deg,${neg},${mid},${pos})`; $("hmLo").textContent="−"+scale+"%"; $("hmHi").textContent="+"+scale+"%";
+  if(hmTipKey&&!$("hmTip").hidden) hmTipFill(hmTipKey);
+}
+const PERIOD_LBL={"1D":"Today","5D":"Past 5 days","1M":"Past month","3M":"Past 3 months","6M":"Past 6 months","YTD":"Year to date","1Y":"Past year","5Y":"Past 5 years"};
+function hmSummary(pts){
+  const el=$("hmSum"); const have=pts.filter(x=>x.chg!=null);
+  if(!have.length){ el.textContent=""; return; }
+  const r=hmRange(); const lbl=hm.period==="custom"&&r?`${niceDate(r.start)} to ${r.end?niceDate(r.end):"now"}`:PERIOD_LBL[hm.period];
+  const up=have.filter(x=>x.chg>0).length, dn=have.filter(x=>x.chg<0).length;
+  const held=have.filter(x=>x.it.shares>0);
+  let avg, how;
+  if(hm.size==="hold"&&held.length){ const v0=held.reduce((a,x)=>a+x.it.shares*x.p.ref,0), v1=held.reduce((a,x)=>a+x.it.shares*x.p.end,0); avg=(v1/v0-1)*100; how=`your holdings ${v1-v0>=0?"gained":"lost"} ${fmtPx(Math.abs(v1-v0))}, now worth ${fmtPx(v1)}`; }
+  else { avg=have.reduce((a,x)=>a+x.chg,0)/have.length; how="average of the tiles shown"; }
+  const sign=avg>0?"+":avg<0?"−":"";
+  el.innerHTML=""; const b=document.createElement("b"); b.textContent=lbl+": ";
+  const v=document.createElement("b"); v.className=avg>0?"up":avg<0?"dn":""; v.textContent=sign+Math.abs(avg).toFixed(2)+"%";
+  el.append(b,v,document.createTextNode(` (${how}). ${up} up, ${dn} down.`));
+}
+function hmTipFill(key){
+  const t=hmTiles.find(x=>x.key===key); if(!t) return; const it=t.it, p=hmPoint(it), tip=$("hmTip");
+  const hd=document.createElement("div"); hd.className="hd"; const nm=document.createElement("div");
+  const b=document.createElement("b"); b.textContent=it.sym; const sm=document.createElement("small"); sm.textContent=it.name; nm.append(b,sm);
+  hd.append(logoEl(it.key,it.sym),nm);
+  const dl=document.createElement("dl"); const row=(k,v,cls)=>{ const dt=document.createElement("dt"); dt.textContent=k; const dd=document.createElement("dd"); dd.textContent=v; if(cls) dd.className=cls; dl.append(dt,dd); };
+  if(p){ const chg=(p.end/p.ref-1)*100;
+    row(p.refLbl,fmtPx(p.ref)); row(p.endLbl,fmtPx(p.end));
+    row("Change",(chg>0?"+":chg<0?"−":"")+fmtPx(Math.abs(p.end-p.ref)).replace("$","$")+"  "+(chg>0?"+":chg<0?"−":"")+Math.abs(chg).toFixed(2)+"%",chg>0?"up":chg<0?"dn":"");
+    if(it.shares>0) row("Your holding",`${it.shares} × ${fmtPx(p.end)} = ${fmtPx(it.shares*p.end)}`);
+  } else row("Change", it.otc&&hm.period!=="1D"?"No data for this period (OTC)":"Waiting for prices");
+  dl.querySelectorAll("dd.up").forEach(d=>d.style.color="var(--up)"); dl.querySelectorAll("dd.dn").forEach(d=>d.style.color="var(--down)");
+  tip.replaceChildren(hd,dl);
+  if(tip.classList.contains("touch")){ const btn=document.createElement("button"); btn.type="button"; btn.className="btn small primary"; btn.textContent="Open details"; btn.onclick=()=>openSheet(key); tip.append(btn); }
+}
+function hmTip(key,el,e,touch){
+  const tip=$("hmTip"); hmTipKey=key; tip.classList.toggle("touch",!!touch); hmTiles.forEach(t=>t.el.classList.toggle("on",t.key===key&&!!touch));
+  hmTipFill(key); tip.hidden=false;
+  if(e) hmTipMove(e); else { const box=$("hmMap").getBoundingClientRect(), r=el.getBoundingClientRect(); hmPlace(r.left-box.left+r.width/2, r.top-box.top+r.height/2); }
+}
+function hmTipMove(e){ const box=$("hmMap").getBoundingClientRect(); hmPlace(e.clientX-box.left+16,e.clientY-box.top+16); }
+function hmPlace(x,y){ const tip=$("hmTip"), map=$("hmMap"); const w=tip.offsetWidth, h=tip.offsetHeight;
+  if(x+w>map.clientWidth-8) x=Math.max(8,x-w-32); if(y+h>map.clientHeight-8) y=Math.max(8,y-h-32);
+  tip.style.left=x+"px"; tip.style.top=y+"px"; }
+document.addEventListener("pointerdown",e=>{ const tip=$("hmTip"); if(!tip.hidden&&tip.classList.contains("touch")&&!tip.contains(e.target)&&!e.target.closest(".hm-tile")){ tip.hidden=true; hmTipKey=null; hmTiles.forEach(t=>t.el.classList.remove("on")); } });
+async function hmRefresh(){ if(boardView!=="heat") return; renderHmControls(); hmData=hmRange()?{loading:true}:null; hmLayout(); await hmFetch(); hmLayout(); }
+function applyBoardView(){
+  const heat=boardView==="heat";
+  $("boardView").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===boardView)));
+  $("board").hidden=heat; $("heat").hidden=!heat; $("dragHint").hidden=heat;
+  if(heat) $("chips").hidden=true;
+}
+$("boardView").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; boardView=b.dataset.v; store.set("sw.boardview",boardView); renderBoard(); if(boardView==="heat") hmRefresh(); });
+$("hmPeriod").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; hm.period=b.dataset.p;
+  if(hm.period==="custom"&&!hm.from){ const d=new Date(); d.setMonth(d.getMonth()-3); hm.from=ymd(d); }
+  saveHm(); hmRefresh(); });
+$("hmApply").addEventListener("click",()=>{ const f=$("hmFrom").value, t=$("hmTo").value;
+  if(!f){ $("hmNote").textContent="Pick a start date."; return; }
+  if(t&&t<=f){ $("hmNote").textContent="The end date must be after the start date."; return; }
+  hm.from=f; hm.to=t; saveHm(); hmRefresh(); });
+$("hmScope").addEventListener("change",()=>{ hm.scope=$("hmScope").value; if(hm.scope==="pick"&&!hm.picks.length) hm.picks=board.items.slice(0,8).map(i=>i.key); saveHm(); hmRefresh(); });
+$("hmSize").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; hm.size=b.dataset.s; saveHm(); renderHmControls(); hmLayout(); });
+let hmResize=null; window.addEventListener("resize",()=>{ clearTimeout(hmResize); hmResize=setTimeout(hmLayout,150); });
+// Live tiles: recolour every 5 s; rebuild the layout once a minute (holding values drift)
+setInterval(()=>{ if(boardView==="heat"&&!document.hidden) hmPaint(); },5000);
+setInterval(()=>{ if(boardView==="heat"&&!document.hidden&&$("hmTip").hidden) hmLayout(); },60000);
+renderBoard=(orig=>function(){ orig(); applyBoardView(); })(renderBoard);
+
 // ---------- Modals ----------
 let lastFocus=null;
 function openModal(m,focusEl){ lastFocus=document.activeElement; m.hidden=false; document.body.style.overflow="hidden"; (focusEl||m.querySelector("[data-close],#shClose")).focus(); }
@@ -1338,7 +1652,15 @@ function updateSheetPrice(){
   if(!cur.pts){ $("shPx").textContent=fmtPx(s.price); }
   if(s.price!=null){ $("alBelow").placeholder="below "+fmtPx(s.price); $("alAbove").placeholder="above "+fmtPx(s.price); }
 }
+function updateHold(){
+  const it=itemByKey(cur.sym); if(!it) return; const s=S.get(cur.sym);
+  if(document.activeElement!==$("shShares")) $("shShares").value=it.shares||"";
+  $("shHold").textContent = it.shares&&s?.price ? `Worth ${fmtPx(it.shares*s.price)} at the current price. Sizes this symbol in the heatmap; saved only in this browser.` : "Sizes this symbol by its value in the heatmap. Saved only in this browser.";
+}
+$("shShares").addEventListener("input",()=>{ const it=itemByKey(cur.sym); if(!it) return; const v=+$("shShares").value;
+  if(isFinite(v)&&v>0&&v<1e12) it.shares=v; else delete it.shares; saveBoard(); updateHold(); if(boardView==="heat") hmLayout(); });
 function updatePlace(){
+  updateHold();
   const it=itemByKey(cur.sym); if(!it) return;
   renderCatSelects(); $("shCat").value=it.cat||"";
   const same=board.items.filter(i=>(i.cat||null)===(it.cat||null)), idx=same.indexOf(it);
@@ -1737,6 +2059,7 @@ detectProxy().then(()=>{
     ["mw.alpacaId","mw.alpacaSecret","mw.twelvedata"].forEach(k=>store.del(k)); }
   else $("keyForm").hidden=false;
   startLive(); otcLoop(); initPush();
+  if(boardView==="heat") hmRefresh();
   // Opened from a notification (/?open=AAPL): show that symbol, then tidy the address
   const want=new URLSearchParams(location.search).get("open");
   if(want){ history.replaceState(null,"",location.pathname); if(S.has(want)) setTimeout(()=>openSheet(want),300); }
