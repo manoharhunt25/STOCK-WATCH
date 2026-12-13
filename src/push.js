@@ -16,7 +16,7 @@
 const ALP = "https://data.alpaca.markets";
 const TICKER = /^[A-Z][A-Z0-9.]{0,9}$/;
 const PAIR = /^[A-Z0-9]{1,10}\/USD$/;
-const SITE = "https://stock-watch.m7-labs.workers.dev";
+const SITE = "https://stockwatch.m7labs.dev";
 const MAX_ALERTS_PER_SUB = 100;
 const MAX_PUSHES_PER_RUN = 25; // stays inside the free plan's 50 subrequests per invocation
 
@@ -154,7 +154,8 @@ export async function handlePush(request, env) {
     // Public health of the alert checker: when it last ran and what it found (no personal data)
     const row = await db.prepare("SELECT v FROM meta WHERE k = 'lastcheck'").first();
     const last = row ? JSON.parse(row.v) : null;
-    return reply({ lastCheck: last, healthy: !!last && last.ok && Date.now() - last.at < 3 * 60e3 });
+    const em = await db.prepare("SELECT v FROM meta WHERE k = 'emailcheck'").first();
+    return reply({ lastCheck: last, healthy: !!last && last.ok && Date.now() - last.at < 3 * 60e3, emailCheck: em ? (({ keyTail, ...rest }) => rest)(JSON.parse(em.v)) : null });
   }
   if (request.method !== "POST") return reply({ message: "Method not allowed." }, 405);
   // Only this site's own pages may change subscriptions (blocks cross-site form posts)
@@ -255,4 +256,27 @@ export async function runAlertCheck(env, now = new Date()) {
     await db.batch([...gone].flatMap((id) => [db.prepare("DELETE FROM alerts WHERE sub_id = ?").bind(id), db.prepare("DELETE FROM subs WHERE id = ?").bind(id)]));
   }
   return { checked: open.length, fired: batch.length, sent };
+}
+
+// ---------- Email setup check ----------
+// Every 6 hours (from the Cron Trigger), send one message to Resend's test inbox
+// (delivered@resend.dev, which accepts mail and delivers it nowhere). This proves the
+// key works and the sending domain is verified, without emailing a real person.
+export const EMAIL_FROM = "STOCK Watch <alerts@m7labs.dev>";
+export async function emailSetupCheck(env, now = Date.now()) {
+  const db = env.DB, key = env.RESEND_API_KEY?.trim();
+  if (!db) return null;
+  const row = await db.prepare("SELECT v FROM meta WHERE k = 'emailcheck'").first();
+  const prev = row ? JSON.parse(row.v) : null;
+  if (!key) { if (prev) await db.prepare("DELETE FROM meta WHERE k = 'emailcheck'").run(); return null; }
+  if (prev && prev.keyTail === key.slice(-4) && now - prev.at < (prev.ok ? 6 * 3600e3 : 10 * 60e3)) return prev;
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: EMAIL_FROM, to: ["delivered@resend.dev"], subject: "STOCK Watch email setup check", text: "Automatic check that STOCK Watch can send email." }),
+  }).catch((e) => ({ ok: false, status: 0, json: async () => ({ message: String(e) }) }));
+  const j = await res.json().catch(() => ({}));
+  const note = { at: now, provider: "resend", ok: res.ok, status: res.status, message: res.ok ? "Resend accepted a test email from alerts@m7labs.dev." : String(j.message || j.name || "Request failed").slice(0, 200), keyTail: key.slice(-4) };
+  await db.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('emailcheck', ?)").bind(JSON.stringify(note)).run();
+  return note;
 }
