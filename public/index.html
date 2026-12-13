@@ -282,7 +282,8 @@ h1{font:800 20px/1 var(--font);letter-spacing:-.01em;margin:0}
 .panel{background:var(--panel-2);border-radius:var(--r);padding:14px 16px;display:grid;gap:10px;align-content:start;min-width:0}
 .panel h3{font:800 14px/1.2 var(--font);margin:0}
 .panel p{margin:0;font-size:12px;color:var(--muted)}
-.push-box p#pushState{font-size:13px;color:var(--fg)}
+.push-box p#pushState,.push-box p#mailState{font-size:13px;color:var(--fg)}
+.mail-form{display:flex;gap:8px;flex-wrap:wrap}.mail-form .field{flex:1 1 200px;min-width:0}
 .row-gap{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .al-form{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .al-form label{display:grid;gap:4px;font-size:12px;font-weight:600;color:var(--muted)}
@@ -592,6 +593,16 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
       </div>
       <p class="msg" id="pushMsg"></p>
     </div>
+    <div class="panel push-box" id="mailBox" hidden>
+      <h3>Alerts by email</h3>
+      <p id="mailState"></p>
+      <form class="mail-form" id="mailForm" novalidate>
+        <input type="email" id="mailAddr" class="field" autocomplete="email" inputmode="email" maxlength="254" placeholder="you@example.com" aria-label="Email address">
+        <button class="btn primary small" type="submit" id="mailGo">Send confirmation</button>
+      </form>
+      <div class="row-gap"><button class="btn small" type="button" id="mailOff" hidden>Stop emails</button></div>
+      <p class="msg" id="mailMsg"></p>
+    </div>
     <p class="msg" id="notifState"></p>
     <ul class="alist" id="allAlerts"></ul>
     <p class="msg" id="noAlerts">No alerts yet. Open any card and set a price to watch for.</p>
@@ -731,7 +742,7 @@ function loadBoard(){
     if(board.items.length) saveBoard();
   }catch(e){}
 }
-function saveBoard(){ store.set(BOARD_KEY,JSON.stringify(board)); schedulePushSync(); }
+function saveBoard(){ store.set(BOARD_KEY,JSON.stringify(board)); schedulePushSync(); scheduleMailSync(); }
 const itemByKey = key=>board.items.find(i=>i.key===key);
 const catName = id=>board.cats.find(c=>c.id===id)?.name;
 loadBoard();
@@ -980,7 +991,7 @@ $("showKeys").addEventListener("click",e=>{ const on=e.currentTarget.getAttribut
   e.currentTarget.setAttribute("aria-pressed",on); e.currentTarget.textContent=on?"Hide":"Show";
   ["alpId","alpSec","tdKeyInput"].forEach(id=>$(id).type=on?"text":"password"); });
 async function detectProxy(){ if(!onHttp) return;
-  try{ const r=await fetch("/api/health",{cache:"no-store"}); if(r.ok){ const j=await r.json(); PROXY={alpaca:!!j.alpaca,td:!!j.td,indexes:!!j.indexes,push:!!j.push}; } }catch(e){} }
+  try{ const r=await fetch("/api/health",{cache:"no-store"}); if(r.ok){ const j=await r.json(); PROXY={alpaca:!!j.alpaca,td:!!j.td,indexes:!!j.indexes,push:!!j.push,email:!!j.push&&!!(j.email||j.emailBackup)}; } }catch(e){} }
 const ownAlp=()=>!!(alpId&&alpSec);
 const useProxy=()=>PROXY.alpaca;
 // Real index points: the server pairs each index's official close (FRED) with its ETF's close.
@@ -1360,7 +1371,7 @@ function checkAlerts(s){
 document.addEventListener("visibilitychange",()=>{ if(document.hidden) return; unseen=0; document.title="STOCK Watch";
   // back in view: refresh now instead of waiting out the slower background interval
   if(hasAlp()) pollSnapshots(); cryptoLoop(); });
-$("alertsBtn").addEventListener("click",()=>{ renderAlerts(); renderPush(); openModal($("alertsDlg")); });
+$("alertsBtn").addEventListener("click",()=>{ renderAlerts(); renderPush(); renderMail(); mailSync(); openModal($("alertsDlg")); });
 
 // ---------- Notifications when the page is closed (Web Push) ----------
 // The server keeps a copy of this browser's alerts and checks prices every minute.
@@ -1427,6 +1438,54 @@ async function initPush(){
     if(e.data?.type==="open"){ const k=new URL(e.data.url,location.href).searchParams.get("open"); if(k&&S.has(k)) openSheet(k); } });
   if(pushSub) pushSync();
   renderPush();
+}
+
+// ---------- Email alerts ----------
+// The server keeps this browser's alerts under a private token and emails the address
+// when a level is crossed, but only after the address is confirmed from its inbox.
+var mail=null, mailSig=null, mailTimer=null;
+const MAIL_KEY="sw.email.v1";
+function saveMail(){ if(mail) store.set(MAIL_KEY,JSON.stringify(mail)); else store.del(MAIL_KEY); }
+function mailMsg(t,k){ const m=$("mailMsg"); m.textContent=t||""; m.className="msg"+(k?" "+k:""); }
+function scheduleMailSync(){ if(!mail?.token) return; if(JSON.stringify(serverAlerts())===mailSig) return; clearTimeout(mailTimer); mailTimer=setTimeout(mailSync,900); }
+async function mailSync(){ if(!mail?.token) return; const alerts=serverAlerts();
+  try{ const j=await pushPost("email-sync",{token:mail.token,alerts}); mailSig=JSON.stringify(alerts);
+    if(j.confirmed!==mail.confirmed){ mail.confirmed=j.confirmed; saveMail(); renderMail(); } applyFired(j.fired); }
+  catch(e){ if(e.status===404){ mail=null; mailSig=null; saveMail(); renderMail(); } } }
+function renderMail(){
+  const box=$("mailBox"); if(!onHttp||!PROXY.email){ box.hidden=true; return; }
+  box.hidden=false; const st=$("mailState"), form=$("mailForm"), off=$("mailOff");
+  if(mail?.confirmed){ form.hidden=true; off.hidden=false;
+    st.textContent=`On. Alerts go to ${mail.email}: stocks during US trading hours (4 a.m. to 8 p.m. ET), crypto at any time. Each alert sends one email, then turns off.`; }
+  else if(mail){ form.hidden=false; off.hidden=false; $("mailAddr").value=mail.email; $("mailGo").textContent="Send again";
+    st.textContent=`Waiting for you to confirm ${mail.email}. Open the email from STOCK Watch and select "Confirm email alerts". Check your spam folder if you can't find it.`; }
+  else { form.hidden=false; off.hidden=true; $("mailGo").textContent="Send confirmation";
+    st.textContent="Get your price alerts by email, even when STOCK Watch is closed. We send a confirmation email first. Your address is used only for these alerts."; }
+}
+$("mailForm").addEventListener("submit",async e=>{ e.preventDefault(); const b=$("mailGo"), email=$("mailAddr").value.trim();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ mailMsg("Enter a valid email address.","err"); return; }
+  b.disabled=true; mailMsg("");
+  try{ const alerts=serverAlerts(); const j=await pushPost("email-start",{email,alerts,token:mail?.token});
+    mail={email:j.email,token:j.token,confirmed:!!j.confirmed}; mailSig=JSON.stringify(alerts); saveMail(); renderMail();
+    mailMsg(j.confirmed?"Email alerts are already on for this address.":`Confirmation email sent to ${j.email}.`,"ok"); }
+  catch(err){ mailMsg(err.message||"Couldn't send the confirmation email.","err"); }
+  finally{ b.disabled=false; } });
+$("mailOff").addEventListener("click",async()=>{ const t=mail?.token; try{ if(t) await pushPost("email-stop",{token:t}); }catch(e){}
+  mail=null; mailSig=null; saveMail(); renderMail(); mailMsg("Email alerts are off. We won't email you again.","ok"); });
+async function initMail(){
+  try{ mail=JSON.parse(store.get(MAIL_KEY)||"null"); }catch(e){ mail=null; }
+  if(mail&&!(mail.token&&mail.email)) mail=null;
+  const q=new URLSearchParams(location.search), conf=q.get("email-confirm"), stop=q.get("email-stop");
+  if(conf||stop) history.replaceState(null,"",location.pathname);
+  if(conf&&PROXY.email){ try{ const j=await pushPost("email-confirm",{token:conf});
+      if(mail?.token===conf){ mail.confirmed=true; saveMail(); }
+      toast("Email alerts confirmed",`Price alerts will go to ${j.email}.`); }
+    catch(e){ toast("Couldn't confirm email alerts",e.status===404?"This link has expired or the alerts were stopped. Sign up again in Alerts.":e.message,{kind:"alert"}); } }
+  if(stop&&PROXY.email){ try{ await pushPost("email-stop",{token:stop}); }catch(e){}
+    if(mail?.token===stop){ mail=null; saveMail(); }
+    toast("Email alerts stopped","We won't email you again. You can turn them back on in Alerts."); }
+  if(mail) mailSync();
+  renderMail();
 }
 
 // ---------- Paper trading ----------
@@ -2226,7 +2285,7 @@ detectProxy().then(()=>{
   if(PROXY.alpaca){ $("keyForm").hidden=true; alpId=alpSec=""; if(PROXY.td) tdKey="";
     ["mw.alpacaId","mw.alpacaSecret","mw.twelvedata"].forEach(k=>store.del(k)); }
   else $("keyForm").hidden=false;
-  startLive(); otcLoop(); initPush();
+  startLive(); otcLoop(); initPush(); initMail();
   if(boardView==="heat") hmRefresh(); if(boardView==="paper") renderPaper();
   // Opened from a notification (/?open=AAPL): show that symbol, then tidy the address
   const want=new URLSearchParams(location.search).get("open");

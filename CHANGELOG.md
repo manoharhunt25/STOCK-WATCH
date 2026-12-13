@@ -19,6 +19,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Server: `src/push.js` with RFC 8291 message encryption and RFC 8292 (VAPID) signing using the Worker's own key, generated on first use and stored in D1; `/api/push` for subscribing, syncing alerts, test notifications and turning off; an every-minute Cron Trigger; a Cloudflare D1 database for subscriptions and alerts.
 - Service worker (`public/sw.js`) that shows notifications and tells open tabs when an alert fired.
 - `/api/push?do=status` shows when the minute check last ran and whether it's healthy.
+- **Email alerts.** A new **Alerts by email** section in **Alerts**: enter an address, confirm it from the inbox, and every alert the server watches is also emailed when its level is crossed (alerts crossed in the same minute come in one email). Each email has a stop link and one-click unsubscribe headers; the stop link and **Stop emails** delete the address and its alerts. Sent from `alerts@m7labs.dev` through Resend, with Mailjet as the backup when Resend is down or out of quota.
+- Email limits: one confirmation email per address every 10 minutes and three a day, 10 alert emails per minute check, 90 emails a day for the whole site; sign-ups not confirmed within 7 days are deleted.
+- **Custom domain.** The site now lives at [stockwatch.m7labs.dev](https://stockwatch.m7labs.dev) (the workers.dev address still works). A setup check emails Resend's test inbox every 6 hours and reports the result in `/api/push?do=status`.
 
 ### Changed
 - **Visual overhaul.** New type (Manrope with tabular figures) replaces the condensed caps and monospace numbers; calmer colour palettes for both themes; sentence-case labels; larger, clearer prices and index points; rounder cards with logos; softer change pills; frosted sticky header. On phones the header is compact and the market strip swipes sideways.

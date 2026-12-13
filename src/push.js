@@ -12,6 +12,12 @@
 //   CREATE TABLE subs (id TEXT PRIMARY KEY, endpoint TEXT UNIQUE NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL);
 //   CREATE TABLE alerts (sub_id TEXT NOT NULL, id TEXT NOT NULL, sym TEXT NOT NULL, kind TEXT NOT NULL, dir TEXT NOT NULL, price REAL NOT NULL, fired INTEGER, fired_px REAL, PRIMARY KEY (sub_id, id));
 //   CREATE INDEX alerts_open ON alerts(sym) WHERE fired IS NULL;
+//   CREATE TABLE email_subs (id TEXT PRIMARY KEY, email TEXT NOT NULL, token TEXT UNIQUE NOT NULL, confirmed INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, seen INTEGER NOT NULL);
+//   CREATE INDEX email_subs_email ON email_subs(email);
+//
+// Email alerts use the same alerts table: sub_id is an email_subs id instead of a subs id.
+// Mail goes out through Resend (RESEND_API_KEY); Mailjet (MAILJET_API_KEY + MAILJET_SECRET_KEY)
+// takes over when Resend is down or out of quota. Addresses get mail only after they confirm.
 
 const ALP = "https://data.alpaca.markets";
 const TICKER = /^[A-Z][A-Z0-9.]{0,9}$/;
@@ -19,6 +25,9 @@ const PAIR = /^[A-Z0-9]{1,10}\/USD$/;
 const SITE = "https://stockwatch.m7labs.dev";
 const MAX_ALERTS_PER_SUB = 100;
 const MAX_PUSHES_PER_RUN = 25; // stays inside the free plan's 50 subrequests per invocation
+const MAX_EMAILS_PER_RUN = 10;  // (each email is one request, two if the backup is used)
+const EMAIL_DAY_CAP = 90;       // all email per UTC day, under Resend's free 100/day
+const MAX_EMAIL_SUBS = 2000;
 
 // Push services run by browser makers. Endpoints elsewhere are refused, so the
 // Worker can't be used to send requests to arbitrary addresses.
@@ -126,14 +135,14 @@ async function subFor(db, endpoint) {
 }
 
 /** Replace a subscription's watched alerts; report (and forget) alerts the server already sent. */
-async function syncAlerts(db, subId, alerts) {
+async function syncAlerts(db, subId, alerts, table = "subs") {
   const fired = (await db.prepare("SELECT id, fired, fired_px FROM alerts WHERE sub_id = ? AND fired IS NOT NULL").bind(subId).all()).results ?? [];
   const firedIds = new Set(fired.map((f) => f.id));
   const stmts = [db.prepare("DELETE FROM alerts WHERE sub_id = ?").bind(subId)];
   for (const a of alerts) if (!firedIds.has(a.id)) {
     stmts.push(db.prepare("INSERT OR REPLACE INTO alerts (sub_id, id, sym, kind, dir, price) VALUES (?, ?, ?, ?, ?, ?)").bind(subId, a.id, a.sym, a.kind, a.dir, a.price));
   }
-  stmts.push(db.prepare("UPDATE subs SET seen = ? WHERE id = ?").bind(Date.now(), subId));
+  stmts.push(db.prepare(`UPDATE ${table === "email_subs" ? "email_subs" : "subs"} SET seen = ? WHERE id = ?`).bind(Date.now(), subId));
   await db.batch(stmts);
   return fired.map((f) => ({ id: f.id, fired: f.fired, px: f.fired_px }));
 }
@@ -158,6 +167,9 @@ export async function handlePush(request, env) {
     return reply({ lastCheck: last, healthy: !!last && last.ok && Date.now() - last.at < 3 * 60e3, emailCheck: em ? (({ keyTail, ...rest }) => rest)(JSON.parse(em.v)) : null });
   }
   if (request.method !== "POST") return reply({ message: "Method not allowed." }, 405);
+  // One-click unsubscribe from a mail app (RFC 8058): POST ...?do=email-stop&t=TOKEN, form body
+  const t = new URL(request.url).searchParams.get("t");
+  if (action === "email-stop" && t) { await emailStop(db, t); return reply({ ok: true }); }
   // Only this site's own pages may change subscriptions (blocks cross-site form posts)
   const origin = request.headers.get("Origin");
   if (origin && origin !== new URL(request.url).origin) return reply({ message: "Forbidden." }, 403);
@@ -165,6 +177,7 @@ export async function handlePush(request, env) {
   const raw = await request.text();
   if (raw.length > 64 * 1024) return reply({ message: "Too much data." }, 413);
   let body; try { body = JSON.parse(raw); } catch { return reply({ message: "Invalid JSON." }, 400); }
+  if (action?.startsWith("email-")) return handleEmail(action, body, env);
   const endpoint = String(body?.subscription?.endpoint ?? body?.endpoint ?? "");
   if (!validEndpoint(endpoint)) return reply({ message: "This browser's push address isn't supported." }, 400);
 
@@ -217,9 +230,15 @@ export async function runAlertCheck(env, now = new Date()) {
   const db = env.DB;
   if (!db) return { checked: 0, fired: 0, sent: 0 };
   const stocksOpen = stockHoursOpen(now);
-  const open = (await db.prepare(`SELECT a.sub_id, a.id, a.sym, a.kind, a.dir, a.price, s.endpoint, s.p256dh, s.auth
-    FROM alerts a JOIN subs s ON s.id = a.sub_id WHERE a.fired IS NULL ${stocksOpen ? "" : "AND a.kind = 'crypto'"} LIMIT 5000`).all()).results ?? [];
-  if (!open.length) return { checked: 0, fired: 0, sent: 0 };
+  const kindFilter = stocksOpen ? "" : "AND a.kind = 'crypto'";
+  // Once an hour: forget email sign-ups never confirmed within 7 days
+  if (now.getUTCMinutes() === 7) await db.prepare("DELETE FROM email_subs WHERE confirmed = 0 AND created < ?").bind(now.getTime() - 7 * 86400e3).run().catch(() => {});
+  const pushOpen = (await db.prepare(`SELECT a.sub_id, a.id, a.sym, a.kind, a.dir, a.price, s.endpoint, s.p256dh, s.auth
+    FROM alerts a JOIN subs s ON s.id = a.sub_id WHERE a.fired IS NULL ${kindFilter} LIMIT 5000`).all()).results ?? [];
+  const mailOpen = (await db.prepare(`SELECT a.sub_id, a.id, a.sym, a.kind, a.dir, a.price, e.email, e.token
+    FROM alerts a JOIN email_subs e ON e.id = a.sub_id WHERE a.fired IS NULL AND e.confirmed = 1 ${kindFilter} LIMIT 5000`).all().catch(() => ({ results: [] }))).results ?? [];
+  const open = [...pushOpen, ...mailOpen];
+  if (!open.length) return { checked: 0, fired: 0, sent: 0, emailed: 0 };
 
   // Latest prices: one call for all stocks (Alpaca, IEX), one for all coins (public feed)
   const prices = {};
@@ -237,14 +256,27 @@ export async function runAlertCheck(env, now = new Date()) {
     for (const [s, t] of Object.entries(j.trades ?? {})) if (t?.p > 0) prices[s] = t.p;
   }
 
-  const hits = open.filter((a) => { const p = prices[a.sym]; return p != null && (a.dir === "above" ? p >= a.price : p <= a.price); });
-  if (!hits.length) return { checked: open.length, fired: 0, sent: 0 };
+  const crossed = (a) => { const p = prices[a.sym]; return p != null && (a.dir === "above" ? p >= a.price : p <= a.price); };
+  const hits = pushOpen.filter(crossed), mailHits = mailOpen.filter(crossed);
+  if (!hits.length && !mailHits.length) return { checked: open.length, fired: 0, sent: 0, emailed: 0 };
+
+  // Email: one message per address per run, holding every alert it crossed
+  const groups = new Map();
+  for (const a of mailHits) { if (!groups.has(a.sub_id)) groups.set(a.sub_id, []); groups.get(a.sub_id).push(a); }
+  const mailWant = Math.min(groups.size, MAX_EMAILS_PER_RUN);
+  const mailBatch = [...groups.values()].slice(0, mailWant ? await takeEmailBudget(db, mailWant, now.getTime()) : 0);
 
   // Mark first, then send: a slow or failed push must never cause a repeat alert
   const batch = hits.slice(0, MAX_PUSHES_PER_RUN);
   const ts = now.getTime();
-  await db.batch(batch.map((a) => db.prepare("UPDATE alerts SET fired = ?, fired_px = ? WHERE sub_id = ? AND id = ? AND fired IS NULL").bind(ts, prices[a.sym], a.sub_id, a.id)));
-  const keys = await vapidKeys(db);
+  const marks = [...batch, ...mailBatch.flat()];
+  if (marks.length) await db.batch(marks.map((a) => db.prepare("UPDATE alerts SET fired = ?, fired_px = ? WHERE sub_id = ? AND id = ? AND fired IS NULL").bind(ts, prices[a.sym], a.sub_id, a.id)));
+  let emailed = 0;
+  const mailing = Promise.all(mailBatch.map(async (g) => {
+    const r = await sendEmail(env, { to: g[0].email, ...alertMessage(g.map((a) => ({ ...a, px: prices[a.sym] })), g[0].token) }).catch(() => ({ ok: false }));
+    if (r.ok) emailed++;
+  }));
+  const keys = batch.length ? await vapidKeys(db) : null;
   const gone = new Set();
   let sent = 0;
   await Promise.all(batch.map(async (a) => {
@@ -252,10 +284,11 @@ export async function runAlertCheck(env, now = new Date()) {
     const msg = { title: `${sym} ${a.dir === "above" ? "rose to" : "fell to"} ${fmtPx(a.price)}`, body: `Now ${fmtPx(px)}. This alert is now off; turn it back on in STOCK Watch.`, tag: a.id, url: `/?open=${encodeURIComponent(a.sym)}` };
     try { const st = await sendPush(a, msg, keys); if (st === 404 || st === 410) gone.add(a.sub_id); else if (st < 300) sent++; } catch { /* counted as not sent */ }
   }));
+  await mailing;
   if (gone.size) {
     await db.batch([...gone].flatMap((id) => [db.prepare("DELETE FROM alerts WHERE sub_id = ?").bind(id), db.prepare("DELETE FROM subs WHERE id = ?").bind(id)]));
   }
-  return { checked: open.length, fired: batch.length, sent };
+  return { checked: open.length, fired: marks.length, sent, emailed };
 }
 
 // ---------- Email setup check ----------
@@ -270,6 +303,7 @@ export async function emailSetupCheck(env, now = Date.now()) {
   const prev = row ? JSON.parse(row.v) : null;
   if (!key) { if (prev) await db.prepare("DELETE FROM meta WHERE k = 'emailcheck'").run(); return null; }
   if (prev && prev.keyTail === key.slice(-4) && now - prev.at < (prev.ok ? 6 * 3600e3 : 10 * 60e3)) return prev;
+  if (!(await takeEmailBudget(db, 1, now))) return prev;
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
@@ -279,4 +313,141 @@ export async function emailSetupCheck(env, now = Date.now()) {
   const note = { at: now, provider: "resend", ok: res.ok, status: res.status, message: res.ok ? "Resend accepted a test email from alerts@m7labs.dev." : String(j.message || j.name || "Request failed").slice(0, 200), keyTail: key.slice(-4) };
   await db.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('emailcheck', ?)").bind(JSON.stringify(note)).run();
   return note;
+}
+
+// ---------- Email alerts ----------
+const EMAIL_RE = /^[^\s@<>()",;:]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+export function cleanEmail(v) {
+  const e = String(v ?? "").trim().toLowerCase();
+  return e.length <= 254 && EMAIL_RE.test(e) ? e : null;
+}
+const newToken = () => b64u(crypto.getRandomValues(new Uint8Array(24)));
+const validToken = (t) => typeof t === "string" && /^[A-Za-z0-9_-]{32}$/.test(t);
+const utcDay = (ms) => new Date(ms).toISOString().slice(0, 10);
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+async function getMeta(db, k) { const r = await db.prepare("SELECT v FROM meta WHERE k = ?").bind(k).first(); return r ? JSON.parse(r.v) : null; }
+const putMeta = (db, k, v) => db.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)").bind(k, JSON.stringify(v)).run();
+
+/** Take up to `want` emails from today's allowance; returns how many may be sent. */
+export async function takeEmailBudget(db, want, now = Date.now()) {
+  const day = utcDay(now), cur = await getMeta(db, "emailday");
+  const used = cur?.day === day ? cur.n : 0, n = Math.max(0, Math.min(want, EMAIL_DAY_CAP - used));
+  if (n) await putMeta(db, "emailday", { day, n: used + n });
+  return n;
+}
+
+/** Send one email: Resend first, then Mailjet if Resend fails for a reason other than a bad request. */
+export async function sendEmail(env, { to, subject, text, html, headers = {} }) {
+  const rk = env.RESEND_API_KEY?.trim(), mk = env.MAILJET_API_KEY?.trim(), ms = env.MAILJET_SECRET_KEY?.trim();
+  let last = { ok: false, provider: null, status: 0, message: "Email isn't set up on this site." };
+  if (rk) {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST", headers: { Authorization: `Bearer ${rk}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from: EMAIL_FROM, to: [to], subject, text, html, headers }),
+    }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    last = { ok: !!r?.ok, provider: "resend", status: r?.status ?? 0, message: r?.ok ? "sent" : String(j.message || "Request failed").slice(0, 200) };
+    if (last.ok || last.status === 400 || last.status === 422) return last;
+  }
+  if (mk && ms) {
+    const r = await fetch("https://api.mailjet.com/v3.1/send", {
+      method: "POST", headers: { Authorization: "Basic " + btoa(`${mk}:${ms}`), "Content-Type": "application/json" },
+      body: JSON.stringify({ Messages: [{ From: { Email: "alerts@m7labs.dev", Name: "STOCK Watch" }, To: [{ Email: to }], Subject: subject, TextPart: text, HTMLPart: html, Headers: headers }] }),
+    }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    const ok = !!r?.ok && j.Messages?.[0]?.Status === "success";
+    last = { ok, provider: "mailjet", status: r?.status ?? 0, message: ok ? "sent" : String(j.ErrorMessage || j.Messages?.[0]?.Errors?.[0]?.ErrorMessage || "Request failed").slice(0, 200) };
+  }
+  return last;
+}
+
+function page(title, lines, buttons) {
+  // Plain, safe HTML email: short lines, one link per action
+  return `<!doctype html><html><body style="margin:0;padding:24px;background:#f4f6f8;font-family:Arial,Helvetica,sans-serif;color:#14202b">
+<div style="max-width:520px;margin:auto;background:#fff;border-radius:12px;padding:24px">
+<p style="margin:0 0 16px;font-weight:700;font-size:15px">STOCK Watch</p>
+<h1 style="margin:0 0 12px;font-size:20px">${esc(title)}</h1>
+${lines.map((l) => `<p style="margin:0 0 10px;font-size:15px;line-height:1.5">${esc(l)}</p>`).join("\n")}
+${buttons.map(([label, url], i) => `<p style="margin:16px 0 0"><a href="${esc(url)}" style="${i ? "color:#5b6b78;font-size:13px" : "display:inline-block;background:#1f6feb;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:700"}">${esc(label)}</a></p>`).join("\n")}
+</div></body></html>`;
+}
+const stopUrl = (token) => `${SITE}/?email-stop=${token}`;
+const stopHeaders = (token) => ({ "List-Unsubscribe": `<${SITE}/api/push?do=email-stop&t=${token}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
+
+function confirmMessage(token) {
+  const url = `${SITE}/?email-confirm=${token}`;
+  return {
+    subject: "Confirm your STOCK Watch email alerts",
+    text: `Someone asked to get STOCK Watch price alerts at this address.\n\nTo confirm, open this link:\n${url}\n\nIf you didn't ask for this, ignore this email. You won't get any more.`,
+    html: page("Confirm your email alerts", ["Someone asked to get STOCK Watch price alerts at this address.", "If you didn't ask for this, ignore this email. You won't get any more."], [["Confirm email alerts", url]]),
+  };
+}
+
+/** @param {{sym:string, dir:string, price:number, px:number}[]} hits */
+export function alertMessage(hits, token) {
+  const name = (s) => s.replace(/\/USD$/, "");
+  const line = (h) => `${name(h.sym)} ${h.dir === "above" ? "rose to" : "fell to"} ${fmtPx(h.price)}. Now ${fmtPx(h.px)}.`;
+  const subject = hits.length === 1 ? `${name(hits[0].sym)} ${hits[0].dir === "above" ? "rose to" : "fell to"} ${fmtPx(hits[0].price)}`
+    : `${hits.length} price alerts: ${[...new Set(hits.map((h) => name(h.sym)))].slice(0, 4).join(", ")}`;
+  const open = `${SITE}/?open=${encodeURIComponent(hits[0].sym)}`, off = hits.length === 1 ? "This alert is now off. Turn it back on in STOCK Watch." : "These alerts are now off. Turn them back on in STOCK Watch.";
+  return {
+    subject,
+    text: `${hits.map(line).join("\n")}\n\n${off}\nOpen STOCK Watch: ${open}\n\nStop email alerts: ${stopUrl(token)}`,
+    html: page(subject, [...hits.map(line), off], [["Open STOCK Watch", open], ["Stop email alerts", stopUrl(token)]]),
+    headers: stopHeaders(token),
+  };
+}
+
+async function emailStop(db, token) {
+  if (!validToken(token)) return false;
+  const row = await db.prepare("SELECT id FROM email_subs WHERE token = ?").bind(token).first();
+  if (!row) return false;
+  await db.batch([db.prepare("DELETE FROM alerts WHERE sub_id = ?").bind(row.id), db.prepare("DELETE FROM email_subs WHERE id = ?").bind(row.id)]);
+  return true;
+}
+
+async function handleEmail(action, body, env) {
+  const db = env.DB, now = Date.now();
+  if (!env.RESEND_API_KEY?.trim() && !(env.MAILJET_API_KEY?.trim() && env.MAILJET_SECRET_KEY?.trim())) return reply({ message: "Email alerts aren't set up on this site." }, 503);
+  const token = body?.token;
+
+  if (action === "email-start") {
+    const email = cleanEmail(body?.email);
+    if (!email) return reply({ message: "Enter a valid email address." }, 400);
+    // Limits per address: one confirmation email per 10 minutes, three per day
+    const lk = "econf:" + email, lim = await getMeta(db, lk), day = utcDay(now);
+    const n = lim?.day === day ? lim.n : 0;
+    if (lim && now - lim.last < 10 * 60e3) return reply({ message: "A confirmation email was sent to this address a few minutes ago. Check your inbox and spam folder, or try again in 10 minutes." }, 429);
+    if (n >= 3) return reply({ message: "Too many confirmation emails for this address today. Try again tomorrow." }, 429);
+    let row = validToken(token) ? await db.prepare("SELECT id, email, token, confirmed FROM email_subs WHERE token = ?").bind(token).first() : null;
+    if (row && row.email !== email) { await emailStop(db, row.token); row = null; }
+    if (row?.confirmed) { await syncAlerts(db, row.id, cleanAlerts(body.alerts), "email_subs"); return reply({ ok: true, token: row.token, email, confirmed: true }); }
+    if (!row) {
+      const c = await db.prepare("SELECT COUNT(*) AS n FROM email_subs").first();
+      if (c.n >= MAX_EMAIL_SUBS) return reply({ message: "Email alerts are full right now. Try again later." }, 503);
+      row = { id: crypto.randomUUID(), email, token: newToken(), confirmed: 0 };
+      await db.prepare("INSERT INTO email_subs (id, email, token, confirmed, created, seen) VALUES (?, ?, ?, 0, ?, ?)").bind(row.id, email, row.token, now, now).run();
+    }
+    await syncAlerts(db, row.id, cleanAlerts(body.alerts), "email_subs");
+    if (!(await takeEmailBudget(db, 1, now))) return reply({ message: "STOCK Watch has sent its email limit for today. Try again tomorrow." }, 429);
+    const sent = await sendEmail(env, { to: email, ...confirmMessage(row.token) });
+    if (!sent.ok) return reply({ message: "The confirmation email couldn't be sent. Try again later." }, 502);
+    await putMeta(db, lk, { day, n: n + 1, last: now });
+    return reply({ ok: true, token: row.token, email, confirmed: false });
+  }
+
+  if (!validToken(token)) return reply({ message: "Missing or invalid email token." }, 400);
+  const row = await db.prepare("SELECT id, email, confirmed FROM email_subs WHERE token = ?").bind(token).first();
+  if (action === "email-stop") { if (row) await emailStop(db, token); return reply({ ok: true }); }
+  if (!row) return reply({ message: "These email alerts were stopped or have expired.", subscribed: false }, 404);
+  if (action === "email-confirm") {
+    await db.prepare("UPDATE email_subs SET confirmed = 1, seen = ? WHERE id = ?").bind(now, row.id).run();
+    return reply({ ok: true, email: row.email, confirmed: true });
+  }
+  if (action === "email-sync") {
+    const fired = await syncAlerts(db, row.id, cleanAlerts(body.alerts), "email_subs");
+    return reply({ ok: true, email: row.email, confirmed: !!row.confirmed, fired });
+  }
+  return reply({ message: "Unknown action." }, 400);
 }
