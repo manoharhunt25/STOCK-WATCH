@@ -13,6 +13,7 @@
 //   GET /api/news?symbol=A&name=Apple   headlines from major outlets (Google News, Bing News, Yahoo Finance), Alpaca last
 //   GET /api/logo?symbol=A|BTC/USD      company / coin logo (PNG, cached a week)
 //   GET /api/indexes                    S&P 500 / Dow / Nasdaq-100 calibration (FRED + Alpaca)
+//   GET /api/history?symbols=A,BTC/USD&start=2026-01-01[&end=…]  closes at a period's start and end (heatmap)
 //   GET /api/quote?symbol=A             latest quote for OTC stocks (Twelve Data)
 //   GET /api/td?symbol=A&interval=…     long-range history (Twelve Data)
 
@@ -201,6 +202,36 @@ async function majorNews(symbol, name, isCrypto, limit) {
   return items;
 }
 
+// ---------- Period history for the heatmap ----------
+// For each symbol: the last daily close on or before `start` (the period's
+// reference price) and, when `end` is given, the last close on or before `end`.
+// Only two short windows of daily bars are fetched, however long the period.
+const DAY = 864e5;
+const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
+function lastCloses(bars, keys) {
+  const out = {};
+  for (const k of keys) {
+    const list = bars?.[k];
+    if (list?.length) { const b = list[list.length - 1]; out[k] = { d: String(b.t).slice(0, 10), c: b.c }; }
+  }
+  return out;
+}
+async function barsWindow(url, params, headers, keys) {
+  // Multi-symbol daily bars for a short window; follows pages (rarely more than one)
+  const all = {};
+  let token = null, guard = 0;
+  do {
+    const p = new URLSearchParams(params);
+    if (token) p.set("page_token", token);
+    const res = await fetch(`${url}?${p}`, { headers });
+    if (!res.ok) throw Object.assign(new Error("upstream " + res.status), { status: res.status });
+    const j = await res.json();
+    for (const [k, list] of Object.entries(j.bars ?? {})) (all[k] ??= []).push(...list);
+    token = j.next_page_token;
+  } while (token && ++guard < 5);
+  return lastCloses(all, keys);
+}
+
 /**
  * Handle one API request.
  * @param {Request} request
@@ -325,6 +356,35 @@ export async function handleApi(request, env, route) {
       const data = await indexCalibration(fredKey, alpHeaders);
       if (!Object.keys(data).length) return fail("Index data is temporarily unavailable.", 502);
       return json(data, 200, cached(3 * 3600));
+    }
+
+    case "history": {
+      const raw = (q.get("symbols") ?? "").toUpperCase().split(",");
+      const stocks = [...new Set(raw.filter((s) => TICKER.test(s)))].slice(0, MAX_STOCKS);
+      const coins = [...new Set(raw.filter((s) => PAIR.test(s)))].slice(0, MAX_PAIRS);
+      if (!stocks.length && !coins.length) return fail("No valid symbols requested.", 400);
+      if (stocks.length && !hasAlpaca) return fail("Price history isn't set up on this site yet.", 503);
+      const DATE = /^\d{4}-\d{2}-\d{2}$/;
+      const start = q.get("start") ?? "", end = q.get("end") ?? "";
+      const startT = Date.parse(start + "T23:59:59Z"), endT = end ? Date.parse(end + "T23:59:59Z") : null;
+      if (!DATE.test(start) || !isFinite(startT) || startT < Date.parse("2016-01-01") || startT > Date.now()) return fail("Pick a start date from 2016 onwards.", 400);
+      if (end && (!DATE.test(end) || !isFinite(endT) || endT <= startT)) return fail("The end date must be after the start date.", 400);
+      // Stock bars on the free plan must be at least 15 minutes old
+      const latest = Date.now() - 16 * 60e3;
+      const win = (t) => ({ start: isoDay(t - 10 * DAY), end: new Date(Math.min(t, latest)).toISOString() });
+      const stockQ = (t) => ({ symbols: stocks.join(","), timeframe: "1Day", ...win(t), adjustment: "all", feed: "sip", limit: "10000" });
+      const coinQ = (t) => ({ symbols: coins.join(","), timeframe: "1Day", ...win(t), limit: "10000" });
+      const jobs = [];
+      const out = {};
+      const put = (part, rows) => { for (const [k, v] of Object.entries(rows)) (out[k] ??= {})[part] = v; };
+      for (const [part, t] of [["start", startT], ...(endT ? [["end", endT]] : [])]) {
+        if (stocks.length) jobs.push(barsWindow(`${ALP}/v2/stocks/bars`, stockQ(t), alpHeaders, stocks).then((r) => put(part, r)));
+        if (coins.length) jobs.push(barsWindow(`${ALP}/v1beta3/crypto/us/bars`, coinQ(t), hasAlpaca ? alpHeaders : undefined, coins).then((r) => put(part, r)));
+      }
+      try { await Promise.all(jobs); }
+      catch (e) { return fail(e.status === 403 || e.status === 401 ? "The data key was rejected." : "Price history is temporarily unavailable.", 502); }
+      // A finished period never changes; one that runs to today refreshes hourly
+      return json(out, 200, cached(endT && endT < Date.now() - DAY ? 86400 : 3600));
     }
 
     case "quote": {
