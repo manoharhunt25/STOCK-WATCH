@@ -1,7 +1,7 @@
 // Cloudflare Worker entry point. Static files in public/ are served directly
 // by Cloudflare; this script only runs for /api/* (see wrangler.jsonc).
 import { handleApi } from "./api.js";
-import { handlePush, runAlertCheck } from "./push.js";
+import { handlePush, runAlertCheck, emailSetupCheck } from "./push.js";
 
 export default {
   /**
@@ -57,6 +57,7 @@ export default {
       catch (e) { note = { ok: false, error: String(e?.message || e).slice(0, 200) }; console.error("alert check failed", e); }
       // Heartbeat: when the last check ran and how it went (shown by /api/push?do=status)
       await env.DB?.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('lastcheck', ?)").bind(JSON.stringify({ at: Date.now(), ...note })).run().catch(() => {});
+      await emailSetupCheck(env).catch((e) => console.error("email check failed", e));
     })());
   },
 };

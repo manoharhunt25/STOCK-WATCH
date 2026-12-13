@@ -7,7 +7,7 @@
 
 A live market board you build yourself. Add the stocks, ETFs and crypto you care about, group them into your own categories, arrange them by dragging, and set price alerts in both directions.
 
-**Live site:** https://stock-watch.m7-labs.workers.dev (Cloudflare Workers, `stock-watch` Worker). Works on laptops and phones, with nothing to install. The previous Netlify deployment at https://stockwatch-m7.netlify.app is kept as a fallback.
+**Live site:** https://stockwatch.m7labs.dev (Cloudflare Workers, `stock-watch` Worker; also at stock-watch.m7-labs.workers.dev). Works on laptops and phones, with nothing to install. The previous Netlify deployment at https://stockwatch-m7.netlify.app is kept as a fallback.
 
 Every visitor starts with an empty board. Boards, categories and alerts are saved in each visitor's own browser, so you can share the link and everyone gets their own. Nobody needs an API key: the data keys live on the server.
 
@@ -201,7 +201,7 @@ Open `public/index.html` in a browser, paste your keys into the fields at the to
 - **Keys stay on the server.** API keys are stored only as Cloudflare secrets (or Netlify environment variables) and used by the server code. They never reach the browser and have never been committed to this repository.
 - **Narrow API.** The proxy accepts only GET requests to fixed routes with well-formed symbols (at most 80 stocks or 40 crypto pairs per request), so it can't be used as a general relay. Provider keys are trimmed and never echoed back.
 - **Rate limits.** On Cloudflare, each visitor (by IP) is limited to 150 API requests a minute, and 20 a minute for the Twelve Data routes, which protects the shared daily quotas from scripted abuse. Normal use is about 12 a minute.
-- **Shared caching.** Live snapshots are cached per symbol for 3 seconds inside the Worker, so visitors watching the same tickers share one request to Alpaca even when their boards differ. Symbol lists are sorted so identical boards send identical requests, which also lets Cloudflare's edge cache share them on a custom domain (it's skipped on `workers.dev`).
+- **Shared caching.** Live snapshots are cached per symbol for 3 seconds inside the Worker, so visitors watching the same tickers share one request to Alpaca even when their boards differ. Symbol lists are sorted so identical boards send identical requests, which also lets Cloudflare's edge cache share them on the custom domain (stockwatch.m7labs.dev).
 - **Logos are images only.** `/api/logo` passes on PNG, JPEG, WebP or GIF only (never SVG), under 512 KB, with `Content-Security-Policy: default-src 'none'`, so nothing scriptable is ever served from the site's origin.
 - **Browser hardening.** A Content Security Policy limits the page to its own scripts and to the data providers it talks to, and blocks framing (clickjacking), plugins and form submissions elsewhere. API responses carry `nosniff` and `Cross-Origin-Resource-Policy: same-origin`. No third-party scripts are loaded.
 - **Untrusted text.** Names, headlines and messages from the data providers, and anything saved in the browser, are inserted as text rather than HTML. News links are only followed if they are ordinary web addresses, and open in a new tab without access to the page.
