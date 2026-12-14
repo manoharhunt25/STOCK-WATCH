@@ -23,6 +23,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Email limits: one confirmation email per address every 10 minutes and three a day, 10 alert emails per minute check, 90 emails a day for the whole site; sign-ups not confirmed within 7 days are deleted.
 - **Custom domain.** The site now lives at [stockwatch.m7labs.dev](https://stockwatch.m7labs.dev) (the workers.dev address still works). A setup check emails Resend's test inbox every 6 hours and reports the result in `/api/push?do=status`.
 
+### Security
+- The page's script moved out of `index.html` into `app.js` and `theme.js`, so the Content Security Policy now forbids inline scripts (`script-src 'self'`). This blocks most cross-site scripting even if untrusted text ever reached the page as HTML.
+- New page headers: HSTS with `includeSubDomains`, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`, `X-Permitted-Cross-Domain-Policies: none`, `upgrade-insecure-requests`, and more browser features turned off in `Permissions-Policy`.
+- Every API response now carries `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` and `Referrer-Policy: no-referrer`, including rate-limit replies.
+- Provider error messages are scrubbed of API keys before they are passed on.
+- The edge cache key keeps only known query parameters (sorted), so cache-busting parameters can't drain provider quotas.
+- Per-visitor daily limits: 5 confirmation emails and 20 new notification devices. Site-wide cap of 40 confirmation emails a day. Visitors are counted by a hashed IP address; counters are deleted after the day ends.
+- Added `SECURITY.md` and `/.well-known/security.txt` with a private reporting channel.
+
 ### Changed
 - **Visual overhaul.** New type (Manrope with tabular figures) replaces the condensed caps and monospace numbers; calmer colour palettes for both themes; sentence-case labels; larger, clearer prices and index points; rounder cards with logos; softer change pills; frosted sticky header. On phones the header is compact and the market strip swipes sideways.
 - **News view redesigned** with outlet badges, bolder headlines and a note on where headlines come from.

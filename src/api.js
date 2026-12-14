@@ -34,14 +34,18 @@ function cached(seconds) {
     ...SECURITY,
   };
 }
-const noStore = { "content-type": "application/json", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin" };
-// Added to every API response: don't sniff types, and don't let other sites embed responses
-const SECURITY = { "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin" };
+// Added to every API response: don't sniff types, don't let other sites embed or frame
+// responses, and never treat a response as a page that could run anything
+export const SECURITY = { "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
+  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'", "Referrer-Policy": "no-referrer" };
+const noStore = { "content-type": "application/json", "Cache-Control": "no-store", ...SECURITY };
 const json = (body, status, headers) => new Response(JSON.stringify(body), { status, headers });
 const fail = (message, status) => json({ message }, status, noStore);
 
-async function relay(res, seconds) {
-  const body = await res.text();
+async function relay(res, seconds, secrets = []) {
+  let body = await res.text();
+  // Never pass a key back to the browser, even if a provider echoes it in an error
+  for (const s of secrets) if (s && s.length >= 8) body = body.split(s).join("[hidden]");
   return new Response(body, { status: res.status, headers: res.ok ? cached(seconds) : noStore });
 }
 function copy(from, keys) {
@@ -267,7 +271,7 @@ export async function handleApi(request, env, route) {
       }
       if (misses.length) {
         const res = await fetch(`${ALP}/v2/stocks/snapshots?` + new URLSearchParams({ symbols: misses.join(","), feed: "iex" }), { headers: alpHeaders });
-        if (!res.ok) return relay(res, 3);
+        if (!res.ok) return relay(res, 3, [keyId, secret]);
         const j = await res.json();
         const map = j.snapshots ?? j;
         for (const s of misses) {
@@ -289,7 +293,7 @@ export async function handleApi(request, env, route) {
       const tf = p.get("timeframe") ?? "";
       const seconds = tf.endsWith("Min") ? 120 : tf.endsWith("Hour") ? 900 : 3600;
       const res = await fetch(`${ALP}/v2/stocks/${encodeURIComponent(symbol)}/bars?${p}`, { headers: alpHeaders });
-      return relay(res, seconds);
+      return relay(res, seconds, [keyId, secret]);
     }
 
     case "crypto": {
@@ -298,7 +302,7 @@ export async function handleApi(request, env, route) {
       const res = await fetch(`${ALP}/v1beta3/crypto/us/snapshots?` + new URLSearchParams({ symbols: pairs.join(",") }), {
         headers: hasAlpaca ? alpHeaders : undefined,
       });
-      return relay(res, 3);
+      return relay(res, 3, [keyId, secret]);
     }
 
     case "asset": {
@@ -392,7 +396,7 @@ export async function handleApi(request, env, route) {
       const symbol = q.get("symbol") ?? "";
       if (!TICKER.test(symbol)) return fail("Unsupported symbol.", 400);
       const res = await fetch("https://api.twelvedata.com/quote?" + new URLSearchParams({ symbol, apikey: tdKey }));
-      return relay(res, 120);
+      return relay(res, 120, [tdKey]);
     }
 
     case "td": {
@@ -404,7 +408,7 @@ export async function handleApi(request, env, route) {
       const iv = p.get("interval") ?? "";
       const seconds = iv.endsWith("min") ? 300 : iv.endsWith("h") ? 900 : 3600;
       const res = await fetch("https://api.twelvedata.com/time_series?" + p);
-      return relay(res, seconds);
+      return relay(res, seconds, [tdKey]);
     }
   }
   return fail("Not found.", 404);
