@@ -1,6 +1,16 @@
 // Cloudflare Worker entry point. Static files in public/ are served directly
 // by Cloudflare; this script only runs for /api/* (see wrangler.jsonc).
-import { handleApi } from "./api.js";
+import { handleApi, SECURITY } from "./api.js";
+
+// Query parameters any route reads. The edge cache key keeps only these (sorted), so
+// random extra parameters can't be used to skip the cache and drain provider quotas.
+const KNOWN_PARAMS = new Set(["symbols", "symbol", "name", "limit", "timeframe", "start", "end", "sort", "page_token",
+  "adjustment", "interval", "outputsize", "start_date", "order"]);
+export function cacheKey(url) {
+  const u = new URL(url), keep = [...u.searchParams].filter(([k]) => KNOWN_PARAMS.has(k)).sort(([a], [b]) => a.localeCompare(b));
+  u.search = new URLSearchParams(keep).toString(); u.hash = "";
+  return new Request(u.toString(), { method: "GET" });
+}
 import { handlePush, runAlertCheck, emailSetupCheck } from "./push.js";
 
 export default {
@@ -24,7 +34,7 @@ export default {
       if (!success) {
         return new Response(JSON.stringify({ message: "Too many requests. Try again in a minute." }), {
           status: 429,
-          headers: { "content-type": "application/json", "Cache-Control": "no-store", "Retry-After": "60", "X-Content-Type-Options": "nosniff" },
+          headers: { "content-type": "application/json", "Cache-Control": "no-store", "Retry-After": "60", ...SECURITY },
         });
       }
     }
@@ -34,14 +44,14 @@ export default {
 
     // Share short-lived responses between visitors through Cloudflare's edge
     // cache (honours s-maxage; caching is skipped on workers.dev hostnames).
-    const cache = caches.default;
+    const cache = caches.default, key = cacheKey(request.url);
     if (request.method === "GET") {
-      const hit = await cache.match(request);
+      const hit = await cache.match(key);
       if (hit) return hit;
     }
     const res = await handleApi(request, env, route);
     if (request.method === "GET" && res.ok && /s-maxage=\d+/.test(res.headers.get("Cache-Control") || "")) {
-      ctx.waitUntil(cache.put(request, res.clone()));
+      ctx.waitUntil(cache.put(key, res.clone()));
     }
     return res;
   },

@@ -28,6 +28,9 @@ const MAX_PUSHES_PER_RUN = 25; // stays inside the free plan's 50 subrequests pe
 const MAX_EMAILS_PER_RUN = 10;  // (each email is one request, two if the backup is used)
 const EMAIL_DAY_CAP = 90;       // all email per UTC day, under Resend's free 100/day
 const MAX_EMAIL_SUBS = 2000;
+const CONFIRM_DAY_CAP = 40;     // confirmation emails per day for the whole site, so alerts always have room
+const IP_EMAIL_STARTS = 5;      // confirmation emails one visitor (IP address) may ask for per day
+const IP_NEW_SUBS = 20;         // new push subscriptions one visitor may create per day
 
 // Push services run by browser makers. Endpoints elsewhere are refused, so the
 // Worker can't be used to send requests to arbitrary addresses.
@@ -148,6 +151,21 @@ async function syncAlerts(db, subId, alerts, table = "subs") {
 }
 
 /**
+ * Count one use of `kind` for this visitor today; false once `max` is reached.
+ * Visitors are keyed by a one-way hash of their IP address, never the address itself.
+ */
+export async function ipAllow(db, kind, request, max, now = Date.now()) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const hash = b64u(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`stock-watch|${kind}|${ip}`))).slice(0, 22);
+  const k = `ip:${kind}:${hash}`, day = new Date(now).toISOString().slice(0, 10);
+  const row = await db.prepare("SELECT v FROM meta WHERE k = ?").bind(k).first();
+  const cur = row ? JSON.parse(row.v) : null, n = cur?.day === day ? cur.n : 0;
+  if (n >= max) return false;
+  await db.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)").bind(k, JSON.stringify({ day, n: n + 1 })).run();
+  return true;
+}
+
+/**
  * @param {Request} request
  * @param {{DB?: D1Database}} env
  */
@@ -177,7 +195,7 @@ export async function handlePush(request, env) {
   const raw = await request.text();
   if (raw.length > 64 * 1024) return reply({ message: "Too much data." }, 413);
   let body; try { body = JSON.parse(raw); } catch { return reply({ message: "Invalid JSON." }, 400); }
-  if (action?.startsWith("email-")) return handleEmail(action, body, env);
+  if (action?.startsWith("email-")) return handleEmail(action, body, env, request);
   const endpoint = String(body?.subscription?.endpoint ?? body?.endpoint ?? "");
   if (!validEndpoint(endpoint)) return reply({ message: "This browser's push address isn't supported." }, 400);
 
@@ -187,6 +205,7 @@ export async function handlePush(request, env) {
     const count = await db.prepare("SELECT COUNT(*) AS n FROM subs").first();
     const existing = await subFor(db, endpoint);
     if (!existing && count.n >= 5000) return reply({ message: "Notifications are full right now. Try again later." }, 503);
+    if (!existing && !(await ipAllow(db, "sub", request, IP_NEW_SUBS))) return reply({ message: "Too many devices turned on from this network today. Try again tomorrow." }, 429);
     const id = existing?.id ?? crypto.randomUUID();
     await db.prepare(`INSERT INTO subs (id, endpoint, p256dh, auth, created, seen) VALUES (?, ?, ?, ?, ?, ?)
       ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, seen = excluded.seen`)
@@ -232,7 +251,11 @@ export async function runAlertCheck(env, now = new Date()) {
   const stocksOpen = stockHoursOpen(now);
   const kindFilter = stocksOpen ? "" : "AND a.kind = 'crypto'";
   // Once an hour: forget email sign-ups never confirmed within 7 days
-  if (now.getUTCMinutes() === 7) await db.prepare("DELETE FROM email_subs WHERE confirmed = 0 AND created < ?").bind(now.getTime() - 7 * 86400e3).run().catch(() => {});
+  if (now.getUTCMinutes() === 7) {
+    await db.prepare("DELETE FROM email_subs WHERE confirmed = 0 AND created < ?").bind(now.getTime() - 7 * 86400e3).run().catch(() => {});
+    // and the per-address and per-visitor counters from earlier days
+    await db.prepare("DELETE FROM meta WHERE (k LIKE 'econf:%' OR k LIKE 'ip:%') AND json_extract(v, '$.day') < ?").bind(now.toISOString().slice(0, 10)).run().catch(() => {});
+  }
   const pushOpen = (await db.prepare(`SELECT a.sub_id, a.id, a.sym, a.kind, a.dir, a.price, s.endpoint, s.p256dh, s.auth
     FROM alerts a JOIN subs s ON s.id = a.sub_id WHERE a.fired IS NULL ${kindFilter} LIMIT 5000`).all()).results ?? [];
   const mailOpen = (await db.prepare(`SELECT a.sub_id, a.id, a.sym, a.kind, a.dir, a.price, e.email, e.token
@@ -330,10 +353,12 @@ async function getMeta(db, k) { const r = await db.prepare("SELECT v FROM meta W
 const putMeta = (db, k, v) => db.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)").bind(k, JSON.stringify(v)).run();
 
 /** Take up to `want` emails from today's allowance; returns how many may be sent. */
-export async function takeEmailBudget(db, want, now = Date.now()) {
+export async function takeEmailBudget(db, want, now = Date.now(), kind = "alert") {
   const day = utcDay(now), cur = await getMeta(db, "emailday");
-  const used = cur?.day === day ? cur.n : 0, n = Math.max(0, Math.min(want, EMAIL_DAY_CAP - used));
-  if (n) await putMeta(db, "emailday", { day, n: used + n });
+  const used = cur?.day === day ? cur.n : 0, conf = cur?.day === day ? cur.c ?? 0 : 0;
+  let n = Math.max(0, Math.min(want, EMAIL_DAY_CAP - used));
+  if (kind === "confirm") n = Math.max(0, Math.min(n, CONFIRM_DAY_CAP - conf));
+  if (n) await putMeta(db, "emailday", { day, n: used + n, c: conf + (kind === "confirm" ? n : 0) });
   return n;
 }
 
@@ -407,7 +432,7 @@ async function emailStop(db, token) {
   return true;
 }
 
-async function handleEmail(action, body, env) {
+async function handleEmail(action, body, env, request) {
   const db = env.DB, now = Date.now();
   if (!env.RESEND_API_KEY?.trim() && !(env.MAILJET_API_KEY?.trim() && env.MAILJET_SECRET_KEY?.trim())) return reply({ message: "Email alerts aren't set up on this site." }, 503);
   const token = body?.token;
@@ -430,7 +455,8 @@ async function handleEmail(action, body, env) {
       await db.prepare("INSERT INTO email_subs (id, email, token, confirmed, created, seen) VALUES (?, ?, ?, 0, ?, ?)").bind(row.id, email, row.token, now, now).run();
     }
     await syncAlerts(db, row.id, cleanAlerts(body.alerts), "email_subs");
-    if (!(await takeEmailBudget(db, 1, now))) return reply({ message: "STOCK Watch has sent its email limit for today. Try again tomorrow." }, 429);
+    if (!(await ipAllow(db, "email", request, IP_EMAIL_STARTS, now))) return reply({ message: "Too many confirmation emails from this network today. Try again tomorrow." }, 429);
+    if (!(await takeEmailBudget(db, 1, now, "confirm"))) return reply({ message: "STOCK Watch has sent its email limit for today. Try again tomorrow." }, 429);
     const sent = await sendEmail(env, { to: email, ...confirmMessage(row.token) });
     if (!sent.ok) return reply({ message: "The confirmation email couldn't be sent. Try again later." }, 502);
     await putMeta(db, lk, { day, n: n + 1, last: now });

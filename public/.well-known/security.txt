@@ -1,0 +1,6 @@
+# How to report a security problem in STOCK Watch
+Contact: https://github.com/manoharhunt25/STOCK-WATCH/security/advisories/new
+Expires: 2027-12-31T23:59:59Z
+Preferred-Languages: en
+Canonical: https://stockwatch.m7labs.dev/.well-known/security.txt
+Policy: https://github.com/manoharhunt25/STOCK-WATCH/blob/main/SECURITY.md

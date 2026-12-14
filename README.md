@@ -108,7 +108,10 @@ Array order is display order. Stocks added with v1.1's "Add stock" (`sw.custom`)
 ```
 STOCK-WATCH/
 ├── public/
-│   ├── index.html            # the app (served as static files)
+│   ├── index.html            # the page (served as static files)
+│   ├── app.js                # the page's script
+│   ├── theme.js              # applies the saved theme before first paint
+│   ├── .well-known/security.txt  # where to report security problems
 │   ├── _headers              # security headers for the page
 │   ├── favicon.svg           # site icon (also favicon-32.png, apple-touch-icon.png, icon-*.png)
 │   ├── sw.js                 # service worker that shows push notifications
@@ -202,15 +205,17 @@ Open `public/index.html` in a browser, paste your keys into the fields at the to
 ## Security
 
 - **Keys stay on the server.** API keys are stored only as Cloudflare secrets (or Netlify environment variables) and used by the server code. They never reach the browser and have never been committed to this repository.
-- **Narrow API.** The proxy accepts only GET requests to fixed routes with well-formed symbols (at most 80 stocks or 40 crypto pairs per request), so it can't be used as a general relay. Provider keys are trimmed and never echoed back.
+- **Narrow API.** The proxy accepts only GET requests to fixed routes with well-formed symbols (at most 80 stocks or 40 crypto pairs per request), so it can't be used as a general relay. Provider keys are trimmed, and any provider error that repeats a key has it removed before it reaches the browser. The edge cache keys only on the parameters a route reads, so random extra parameters can't be used to skip the cache.
 - **Rate limits.** On Cloudflare, each visitor (by IP) is limited to 150 API requests a minute, and 20 a minute for the Twelve Data routes, which protects the shared daily quotas from scripted abuse. Normal use is about 12 a minute.
 - **Shared caching.** Live snapshots are cached per symbol for 3 seconds inside the Worker, so visitors watching the same tickers share one request to Alpaca even when their boards differ. Symbol lists are sorted so identical boards send identical requests, which also lets Cloudflare's edge cache share them on the custom domain (stockwatch.m7labs.dev).
 - **Logos are images only.** `/api/logo` passes on PNG, JPEG, WebP or GIF only (never SVG), under 512 KB, with `Content-Security-Policy: default-src 'none'`, so nothing scriptable is ever served from the site's origin.
-- **Browser hardening.** A Content Security Policy limits the page to its own scripts and to the data providers it talks to, and blocks framing (clickjacking), plugins and form submissions elsewhere. API responses carry `nosniff` and `Cross-Origin-Resource-Policy: same-origin`. No third-party scripts are loaded.
+- **Browser hardening.** The page runs no inline script: its Content Security Policy allows only the site's own script files (`script-src 'self'`), only the data providers it talks to, and no framing (clickjacking), plugins or form submissions elsewhere. The page also sends HSTS (with subdomains), `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`, and turns off camera, microphone, location, payment and device APIs. API responses carry `Content-Security-Policy: default-src 'none'`, `nosniff`, `Cross-Origin-Resource-Policy: same-origin` and `Referrer-Policy: no-referrer`. No third-party scripts are loaded.
+- **Abuse limits on sign-ups.** Each visitor (by a one-way hash of the IP address, never the address itself) can ask for 5 confirmation emails and add 20 new notification devices a day. The site sends at most 40 confirmation emails a day, so alert emails always have room in the daily 90. Old counters are deleted daily.
 - **Untrusted text.** Names, headlines and messages from the data providers, and anything saved in the browser, are inserted as text rather than HTML. News links are only followed if they are ordinary web addresses, and open in a new tab without access to the page.
 - **Private boards.** Visitors' boards and categories never leave their browser. Alerts stay in the browser too, unless the visitor turns on notifications: then the server stores that browser's push address and its alerts (symbol, direction and price only) in Cloudflare D1. No names or accounts. Turning notifications off deletes both.
 - **Email addresses** are stored only for visitors who sign up for email alerts, together with their alerts, and get mail only after the owner confirms from the inbox. Unconfirmed sign-ups are deleted after 7 days; the stop link in every email deletes the address at once. Addresses are never shown, shared or used for anything else.
 - **Push notifications.** Messages are encrypted end to end to the visitor's browser (RFC 8291) and signed with the site's own VAPID key (RFC 8292), which the Worker generates on first use and keeps in D1, so there is no push secret to manage. Subscriptions are accepted only for the browser makers' push services (Google, Mozilla, Apple, Microsoft), only from the site's own pages, and push addresses that stop working are deleted automatically.
+- **Reporting a problem:** see [SECURITY.md](SECURITY.md) (also linked from `/.well-known/security.txt`).
 - **If a key is exposed**, regenerate it at the provider and update the secret on your host (on Netlify, redeploy afterwards).
 
 ## Known limitations
