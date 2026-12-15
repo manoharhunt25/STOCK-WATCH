@@ -34,7 +34,7 @@ Every visitor starts with an empty board. Boards, categories and alerts are save
 
 ## Features
 
-- **Your own board.** Add any US stock or ETF, or any crypto Alpaca supports, by ticker. Each symbol is checked before it's added, and the company or coin name is filled in. Quick-add buttons and a sample watchlist help you get started. Remove a card with its **×**, and use **Undo** if you change your mind.
+- **Your own board.** Add any US stock or ETF, or any crypto Alpaca supports, by name or ticker: type "apple", "nvidia" or "bitcoin" and pick from the dropdown, or type a ticker like TSLA. Name search runs in your browser over a list of about 5,900 US stocks and ETFs (`public/symbols.txt`, rebuilt with `node scripts/build-symbols.mjs`), so it's instant and costs no API calls. Each symbol is checked before it's added, and the company or coin name is filled in. Quick-add buttons and a sample watchlist help you get started. Remove a card with its **×**, and use **Undo** if you change your mind.
 - **Import a list.** Paste tickers from anywhere (a spreadsheet, a broker's watchlist, a note) into **Import list**. Company names, prices and other text are ignored, coin tickers like BTC are added as crypto, familiar symbols are sorted into categories, and anything not found is reported. The sample watchlist can also be loaded from here at any time.
 - **Custom categories.** Create, rename and delete categories (for example "Long term", "Earnings this week", "Crypto"). The board shows a section per category, with filter chips to focus on one.
 - **Drag to arrange.** Drag cards to reorder them or move them between categories, on desktop or touch. Each card's detail view also has a category picker and **Move earlier / Move later** buttons.
@@ -96,6 +96,7 @@ Array order is display order. Stocks added with v1.1's "Add stock" (`sw.custom`)
 | Stock history | Alpaca (consolidated feed) | Free plan allows data older than 15 minutes; back to 2016 |
 | Crypto prices and history | Alpaca crypto | Any X/USD pair Alpaca lists |
 | Symbol lookup | Alpaca assets API | Confirms a ticker and returns its name and exchange |
+| Search by name | `public/symbols.txt`, built from daily NASDAQ/NYSE/AMEX listings ([US-Stock-Symbols](https://github.com/rreichel3/US-Stock-Symbols)) plus popular ETFs | Searched in the browser; no API calls |
 | News headlines | Google News and Bing News, limited to major outlets; Yahoo Finance ticker feed; Alpaca News last | No keys needed; cached 10 minutes |
 | Logos | Financial Modeling Prep public logo images | No key needed; served through `/api/logo` and cached a week |
 | Backtest prices | Alpaca daily bars (crypto from Alpaca's public feed; OTC from Twelve Data) | Same keys as the charts |

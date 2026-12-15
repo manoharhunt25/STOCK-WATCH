@@ -114,8 +114,19 @@ h1{font:800 20px/1 var(--font);letter-spacing:-.01em;margin:0}
 .seg button[aria-pressed="true"]{background:var(--panel);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.18)}
 .field{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:7px 10px;font-size:13px;font-weight:600}
 .field:hover{border-color:var(--line-2)}
-#addSym{width:150px;text-transform:uppercase;font-weight:700}
-#addSym::placeholder{text-transform:none;font-weight:500}
+#addSym{width:250px;font-weight:600}
+#addSym::placeholder{font-weight:500}
+.symwrap{position:relative}
+.symlist{position:absolute;left:0;top:calc(100% + 6px);z-index:40;width:360px;max-width:calc(100vw - 24px);max-height:min(380px,60vh);overflow:auto;margin:0;padding:6px;list-style:none;
+  background:var(--panel);border:1px solid var(--line-2);border-radius:var(--r);box-shadow:var(--shadow-lift)}
+.symlist li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--r-sm);cursor:pointer;min-width:0}
+.symlist li[aria-selected="true"]{background:var(--accent-bg)}
+.symlist li .logo-av{width:28px;height:28px;flex:none}
+.symlist .sl-sym{font-weight:800;min-width:56px}
+.symlist .sl-name{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.symlist .sl-tag{font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-bg);border-radius:999px;padding:2px 8px;flex:none}
+.symlist .sl-hint{color:var(--muted);font-size:12px;cursor:default;padding:6px 10px 4px}
+@media (max-width:560px){ .symwrap{flex:1 1 100%} #addSym{width:100%} .symlist{width:100%} }
 .addmsg{font-size:12px;color:var(--muted);flex-basis:100%;min-height:0}
 .addmsg:empty{display:none}
 .addmsg.err{color:var(--down)} .addmsg.ok{color:var(--up)}
@@ -398,7 +409,11 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
       <button type="button" data-kind="crypto" aria-pressed="false">Crypto</button>
     </div>
     <label for="addSym" class="src" hidden>Symbol</label>
-    <input id="addSym" class="field" placeholder="Ticker, e.g. TSLA" maxlength="10" spellcheck="false" autocapitalize="characters" aria-label="Ticker symbol">
+    <div class="symwrap">
+      <input id="addSym" class="field" placeholder="Name or ticker, e.g. Tesla" maxlength="40" spellcheck="false" autocomplete="off" autocapitalize="off"
+        role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="symList" aria-label="Company name, coin name or ticker">
+      <ul id="symList" class="symlist" role="listbox" aria-label="Matches" hidden></ul>
+    </div>
     <select id="addCat" class="field" aria-label="Category" hidden></select>
     <button class="btn primary" type="submit" id="addBtn">Add</button>
     <span class="addmsg" id="addMsg" role="status" aria-live="polite"></span>

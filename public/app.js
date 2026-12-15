@@ -457,7 +457,102 @@ function startLive(){
 let addKind="stock";
 document.querySelectorAll("#addForm .seg button").forEach(b=>b.addEventListener("click",()=>{
   addKind=b.dataset.kind; document.querySelectorAll("#addForm .seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));
-  $("addSym").placeholder = addKind==="crypto" ? "Coin, e.g. BTC" : "Ticker, e.g. TSLA"; $("addSym").focus(); }));
+  $("addSym").placeholder = addKind==="crypto" ? "Coin name or ticker, e.g. Bitcoin" : "Name or ticker, e.g. Tesla"; $("addSym").focus(); symSearch(); }));
+
+// ---------- Find a symbol by name ----------
+// symbols.txt lists US stocks and ETFs as SYMBOL|Name|rank (rank 0-300 from market cap). It loads the first
+// time the add box is used, and all matching runs in the browser, so typing costs no API calls.
+let SYMS=null, symLoading=null, symHits=[], symActive=-1;
+const BRANDS={google:["GOOGL","GOOG"],facebook:["META"],instagram:["META"],whatsapp:["META"],tsmc:["TSM"],"berkshire":["BRK.B"],chase:["JPM"],"j&j":["JNJ"],"p&g":["PG"],"coke":["KO"],"pepsi":["PEP"],"walmart":["WMT"],"costco":["COST"],"gold":["GLD"],"silver":["SLV"],"s&p 500":["SPY","VOO","IVV"],"sp500":["SPY","VOO","IVV"],"nasdaq":["QQQ"],"dow":["DIA"],"russell":["IWM"]};
+const squash=s=>s.toLowerCase().replace(/[^a-z0-9&]/g,"");
+function loadSyms(){
+  if(SYMS||symLoading) return symLoading;
+  symLoading=fetch("/symbols.txt").then(r=>r.ok?r.text():"").then(t=>{
+    SYMS=t.split("\n").filter(Boolean).map(l=>{ const [sym,name,rk]=l.split("|"); const low=name.toLowerCase();
+      return {sym,name,rank:+rk||0,kind:"stock",low,flat:squash(name),words:low.split(/[^a-z0-9&]+/).filter(Boolean)}; });
+    for(const [sym,name] of Object.entries(COIN_NAMES)){ const low=name.toLowerCase();
+      SYMS.push({sym,name,rank:280,kind:"crypto",low,flat:squash(name),words:low.split(/[^a-z0-9]+/).filter(Boolean)}); }
+  }).catch(()=>{ SYMS=[]; });
+  return symLoading;
+}
+function findSyms(raw){
+  const q=raw.trim().toLowerCase().replace(/^\$/,""), Q=q.toUpperCase(), flat=squash(q), toks=q.split(/[^a-z0-9&]+/).filter(Boolean);
+  if(!q||!SYMS) return [];
+  const brand=BRANDS[q]||BRANDS[flat]||[];
+  const out=[];
+  for(const s of SYMS){
+    let sc=0;
+    if(s.sym===Q || s.sym===Q.replace(/[-/]USD$/,"")) sc=650;
+    else if(q.length>=1 && s.sym.startsWith(Q)) sc=430-(s.sym.length-Q.length)*20;
+    if(q.length>=2){
+      let n=0;
+      if(s.low.startsWith(q)||s.flat.startsWith(flat)) n=520;
+      else if(toks.length && toks.every(t=>s.words.some(w=>w.startsWith(t)))) n=460;
+      else if(flat.length>=4 && s.flat.includes(flat)) n=300;
+      sc=Math.max(sc,n);
+    }
+    if(brand.includes(s.sym)) sc=Math.max(sc,700-brand.indexOf(s.sym));
+    if(!sc) continue;
+    sc+=s.rank + (s.kind===addKind?60:0);
+    out.push([sc,s]);
+  }
+  out.sort((a,b)=>b[0]-a[0]); return out.slice(0,8).map(x=>x[1]);
+}
+function closeSyms(){ symHits=[]; symActive=-1; $("symList").hidden=true; $("symList").replaceChildren(); $("addSym").setAttribute("aria-expanded","false"); $("addSym").removeAttribute("aria-activedescendant"); }
+function paintSyms(){
+  const ul=$("symList"), inp=$("addSym");
+  if(!symHits.length){ closeSyms(); return; }
+  ul.replaceChildren(...symHits.map((s,i)=>{
+    const li=document.createElement("li"); li.id="sym-opt-"+i; li.setAttribute("role","option"); li.setAttribute("aria-selected",i===symActive?"true":"false");
+    const key=s.kind==="crypto"?s.sym+"/USD":s.sym;
+    const a=document.createElement("span"); a.className="sl-sym"; a.textContent=s.sym;
+    const b=document.createElement("span"); b.className="sl-name"; b.textContent=s.name;
+    li.append(logoEl(key,s.sym),a,b);
+    if(s.kind==="crypto"){ const t=document.createElement("span"); t.className="sl-tag"; t.textContent="Crypto"; li.append(t); }
+    else if(itemByKey(key)){ const t=document.createElement("span"); t.className="sl-tag"; t.textContent="On board"; li.append(t); }
+    li.addEventListener("mousedown",e=>{ e.preventDefault(); pickSym(i); });
+    return li; }));
+  ul.hidden=false; inp.setAttribute("aria-expanded","true");
+  if(symActive>=0){ inp.setAttribute("aria-activedescendant","sym-opt-"+symActive); $("sym-opt-"+symActive)?.scrollIntoView({block:"nearest"}); }
+  else inp.removeAttribute("aria-activedescendant");
+}
+let symTimer=null;
+function symSearch(){
+  clearTimeout(symTimer);
+  symTimer=setTimeout(async()=>{
+    const v=$("addSym").value; if(!v.trim()){ closeSyms(); return; }
+    await loadSyms(); if($("addSym").value!==v) return;
+    symHits=findSyms(v); symActive=-1; paintSyms();
+  },90);
+}
+async function pickSym(i){
+  const s=symHits[i]; if(!s) return;
+  closeSyms(); $("addSym").value=s.sym;
+  submitAdd(s.sym,s.kind);
+}
+$("addSym").addEventListener("input",symSearch);
+$("addSym").addEventListener("focus",()=>{ loadSyms(); if($("addSym").value.trim()) symSearch(); });
+$("addSym").addEventListener("blur",()=>setTimeout(closeSyms,120));
+$("addSym").addEventListener("keydown",e=>{
+  if($("symList").hidden||!symHits.length){ if(e.key==="ArrowDown"&&$("addSym").value.trim()) symSearch(); return; }
+  if(e.key==="ArrowDown"){ e.preventDefault(); symActive=(symActive+1)%symHits.length; paintSyms(); }
+  else if(e.key==="ArrowUp"){ e.preventDefault(); symActive=symActive<=0?symHits.length-1:symActive-1; paintSyms(); }
+  else if(e.key==="Escape"){ e.preventDefault(); closeSyms(); }
+  else if(e.key==="Tab"&&symActive>=0){ $("addSym").value=symHits[symActive].sym; closeSyms(); }
+});
+/** What Enter or "Add" should add: the highlighted match, an exact ticker, else the best name match. */
+function chooseFromBox(){
+  const v=$("addSym").value.trim(); if(!v) return null;
+  if(SYMS && !symHits.length && v.length>=2) symHits=findSyms(v);
+  if(symActive>=0 && symHits[symActive]) return symHits[symActive];
+  const U=v.toUpperCase().replace(/^\$/,"").replace(/[-/]USD$/,"");
+  const exact=symHits.find(s=>s.sym===U && s.kind===addKind) || symHits.find(s=>s.sym===U);
+  if(exact) return exact;
+  // Typed in capitals like a ticker (HGRAF): keep it as a ticker, so OTC and new listings still work.
+  const typedTicker=/^\$?[A-Z0-9.]{1,10}$/.test(v) && (addKind==="crypto"?COIN:TICKER).test(U);
+  if(symHits.length && !typedTicker) return symHits[0];
+  return null;
+}
 function cleanName(n,sym){
   return String(n||sym).replace(/\s+(Class [A-Z]\s+)?(Common Stock|Ordinary Shares|Common Shares|Shares)(\s*,.*)?$/i,"")
     .replace(/\s+American Depositary Shares?.*$/i,"").trim().slice(0,80) || sym;
@@ -500,8 +595,8 @@ function insertItem(item){
 async function addSymbol(raw,kind,cat){
   const sym=String(raw).trim().toUpperCase().replace(/^\$/,"").replace(/[-/]USD$/,"");
   const key=kind==="crypto"?sym+"/USD":sym;
-  if(!sym) throw new Error(kind==="crypto"?"Type a coin ticker, like BTC.":"Type a ticker symbol, like TSLA.");
-  if(kind==="crypto"? !COIN.test(sym) : !TICKER.test(sym)) throw new Error(kind==="crypto"?"Use a coin ticker, like BTC or ETH.":"Use a ticker symbol, like TSLA or BRK.B.");
+  if(!sym) throw new Error(kind==="crypto"?"Type a coin name or ticker, like Bitcoin or BTC.":"Type a company name or ticker, like Tesla or TSLA.");
+  if(kind==="crypto"? !COIN.test(sym) : !TICKER.test(sym)) throw new Error(`No match for "${String(raw).trim().slice(0,40)}". Try the ${kind==="crypto"?"coin":"company"} name or its ticker, like ${kind==="crypto"?"Bitcoin or BTC":"Tesla or TSLA"}.`);
   if(itemByKey(key)){ showCard(key); throw new Error(`${sym} is already on your board.`); }
   if(board.items.length>=MAX_ITEMS) throw new Error(`Your board holds up to ${MAX_ITEMS} items. Remove one first.`);
   const info=await lookup(sym,kind);
@@ -514,15 +609,22 @@ async function addSymbol(raw,kind,cat){
 }
 $("addForm").addEventListener("submit",async e=>{
   e.preventDefault();
-  $("addBtn").disabled=true; addMsg("Looking up "+($("addSym").value.trim().toUpperCase()||"symbol")+"…");
-  try{ const res=await addSymbol($("addSym").value,addKind,$("addCat").value);
+  await loadSyms();
+  const pick=chooseFromBox(); closeSyms();
+  submitAdd(pick?pick.sym:$("addSym").value, pick?pick.kind:addKind);
+});
+async function submitAdd(sym,kind){
+  $("addBtn").disabled=true; addMsg("Looking up "+(String(sym).trim().toUpperCase()||"symbol")+"…");
+  try{ const res=await addSymbol(sym,kind,$("addCat").value);
     if(res){ $("addSym").value="";
       const coin=res.item.kind==="stock" && COIN_NAMES[res.item.sym];
       addMsg(res.info.unchecked?`Added ${res.item.sym}. Prices appear once a data key is connected.`
         : `Added ${res.item.name} (${res.item.sym}).`+(coin?` Looking for ${coin} itself? Switch to Crypto and add ${res.item.sym} there.`:""), coin?"":"ok"); }
-  }catch(err){ addMsg(err.message||"Couldn't add that. Try again.","err"); }
+  }catch(err){
+    const alt=SYMS&&findSyms(String(sym))[0], U=String(sym).trim().toUpperCase();
+    addMsg((err.message||"Couldn't add that. Try again.")+(alt&&alt.sym!==U?` Did you mean ${alt.name} (${alt.sym})?`+(itemByKey(alt.kind==="crypto"?alt.sym+"/USD":alt.sym)?" It's already on your board.":""):""),"err"); }
   finally{ $("addBtn").disabled=false; }
-});
+}
 $("quick").innerHTML=QUICK.map(([s,k])=>`<button class="chip" type="button" data-sym="${s}" data-kind="${k}">+ ${s}<small>${k==="crypto"?"crypto":""}</small></button>`).join("");
 $("quick").addEventListener("click",async e=>{
   const b=e.target.closest(".chip"); if(!b||b.disabled) return; b.disabled=true;
