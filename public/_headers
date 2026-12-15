@@ -13,3 +13,7 @@
 # The service worker must always be re-checked so updates reach people quickly
 /sw.js
   Cache-Control: no-cache
+
+/symbols.txt
+  Cache-Control: public, max-age=86400
+  Content-Type: text/plain; charset=utf-8
