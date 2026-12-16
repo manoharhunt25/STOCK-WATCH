@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [2.0.0] - 2026-12-05
 
 ### Added
+- **"Built by M7" credit.** A small badge in the bottom-left corner on desktop and a line in the footer on every screen, both linking to the author's GitHub profile.
 - **Add by name.** Type a company or coin name ("apple", "nvidia", "bitcoin", "s&p 500") and pick it from a dropdown, or keep typing tickers. Matching runs in the browser over `public/symbols.txt` (about 5,900 US stocks and ETFs, ranked by size), so it is instant and uses no API calls. Arrow keys, Enter, Tab and Escape work, and screen readers get a proper combobox. OTC and brand-new tickers typed in capitals still add as before. Rebuild the list with `node scripts/build-symbols.mjs`.
 - **Light/dark theme toggle** in the header. Follows the device setting until a choice is made, remembers it, and applies it before the page paints (no flash).
 - **Company and coin logos** on every card and in the detail view, from Financial Modeling Prep's public logo set through a new `/api/logo` route (cached a week). Symbols without a logo get a coloured initials badge.
