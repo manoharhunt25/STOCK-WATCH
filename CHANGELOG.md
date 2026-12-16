@@ -3,6 +3,11 @@
 All notable changes to STOCK Watch are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/).
 
+## [2.0.1] - 2026-12-15
+
+### Changed
+- "A product of M7 FOUNDRY" now sits under the STOCK Watch name in the header, on every screen size, and links to the author's GitHub profile. It replaces the bottom-left corner badge, which was hidden on phones.
+
 ## [2.0.0] - 2026-12-05
 
 ### Added
@@ -140,6 +145,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Netlify Function proxy that keeps API keys on the server so anyone with the link gets live data.
 - Light and dark themes and a phone layout.
 
+[2.0.1]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v1.9.0...v2.0.0
 [1.9.0]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/manoharhunt25/STOCK-WATCH/compare/v1.7.1...v1.8.0

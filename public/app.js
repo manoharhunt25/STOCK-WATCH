@@ -1,6 +1,6 @@
 // STOCK Watch page script (kept out of index.html so the page can forbid inline scripts).
 "use strict";
-const VERSION = "2.0.0";
+const VERSION = "2.0.1";
 // ===== YOUR KEYS (only for opening this file locally) ================
 // The hosted site uses keys stored on Netlify. To run this file from your
 // computer instead, paste keys here or into the fields at the top of the page.

@@ -66,6 +66,11 @@ header{position:sticky;top:0;z-index:5;background:var(--header);-webkit-backdrop
   border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding-block:12px;
   margin-inline:calc(-1*max(20px,env(safe-area-inset-left,0px)));padding-inline:max(20px,env(safe-area-inset-left,0px))}
 .brand{display:flex;align-items:center;gap:10px}
+.brand-txt{display:flex;flex-direction:column;gap:4px;min-width:0}
+.brand-row{display:flex;align-items:center;gap:10px}
+.maker{font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);text-decoration:none;white-space:nowrap;width:max-content}
+.maker b{color:var(--accent);font-weight:800}
+.maker:hover,.maker:focus-visible{color:var(--fg);text-decoration:underline}
 .brand .logo{width:32px;height:32px;flex:none;border-radius:9px}
 h1{font:800 20px/1 var(--font);letter-spacing:-.01em;margin:0}
 .ver{font:600 11px/1 var(--font);color:var(--muted);background:var(--panel-2);border-radius:999px;padding:4px 8px}
@@ -353,16 +358,8 @@ textarea.field{width:100%;font:500 13px/1.55 var(--font);resize:vertical;min-hei
 .news-src{font-size:12px;color:var(--muted)}
 footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:grid;gap:4px}
 .credit{font-weight:700;color:var(--fg)}
-.credit a,.m7badge{color:inherit;text-decoration:none}
+.credit a{color:inherit;text-decoration:none}
 .credit a:hover,.credit a:focus-visible{color:var(--accent);text-decoration:underline}
-.m7badge{position:fixed;z-index:20;left:max(16px,env(safe-area-inset-left,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));
-  display:inline-flex;align-items:center;gap:6px;padding:6px 12px 6px 6px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.01em;
-  color:var(--muted);background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow-lift);opacity:.92;transition:opacity .15s,color .15s,border-color .15s}
-.m7badge b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:10px;font-weight:800;letter-spacing:0}
-.m7badge:hover,.m7badge:focus-visible{opacity:1;color:var(--fg);border-color:var(--line-2)}
-@media (max-width:760px){ .m7badge{display:none} }
-@media (min-width:761px){ footer{padding-bottom:52px} }
-@media print{ .m7badge{display:none} }
 @media (prefers-reduced-motion: reduce){.card{transition:none}}
 @media (max-width:560px){
   body{padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
@@ -379,7 +376,7 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
 </head>
 <body>
 <header>
-  <div class="brand"><img class="logo" src="/favicon.svg" alt="" width="34" height="34"><h1>STOCK Watch</h1><span class="ver" id="ver"></span></div>
+  <div class="brand"><img class="logo" src="/favicon.svg" alt="" width="34" height="34"><div class="brand-txt"><div class="brand-row"><h1>STOCK Watch</h1><span class="ver" id="ver"></span></div><a class="maker" href="https://github.com/manoharhunt25" target="_blank" rel="noopener" aria-label="A product of M7 FOUNDRY (opens GitHub profile)">A product of <b>M7 FOUNDRY</b></a></div></div>
   <div class="status">
     <span class="pill wait" id="mktPill"><span class="dot"></span><span id="mktTxt">Checking market</span></span>
     <span class="pill wait" id="feedPill"><span class="dot"></span><span id="feedTxt">Connecting</span></span>
@@ -664,7 +661,6 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
 </div>
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
-<a class="m7badge" href="https://github.com/manoharhunt25" target="_blank" rel="noopener" aria-label="Product of M7 FOUNDRY (opens GitHub profile)"><b aria-hidden="true">M7</b>Product of M7 FOUNDRY</a>
 
 <footer>
   <span>Stocks and ETFs: Alpaca (IEX real-time trades; consolidated history back to 2016), refreshed every 5 s while this page is in view during market hours, every 30 s in a background tab and every 5 min when the market is closed. Crypto: Alpaca, every 5 s (30 s in the background). OTC stocks and pre-2016 history: Twelve Data. News: major outlets (Reuters, Bloomberg, CNBC, WSJ and others) through Google News or Bing News, then Yahoo Finance and Alpaca as fallbacks. Logos: Financial Modeling Prep. Backtests use daily closing prices. Market strip shows Nasdaq-100, Dow and S&amp;P 500 index points: the latest official close (FRED, St. Louis Fed) moved live with QQQ, DIA and SPY. Prices outside regular hours reflect the last trade.</span>
