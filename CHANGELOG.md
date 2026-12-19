@@ -3,6 +3,20 @@
 All notable changes to STOCK Watch are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/).
 
+## [2.0.2] - 2026-12-19
+
+### Changed
+- **Phones: the board starts on the first screen.** The add box is one row (search and **Add**), with stock or crypto, category and a new **Filter & sort** button under it. Filter, sort, **Import list** and **Categories** open from that button, which shows a dot while a filter or sort is on.
+- **Phones: two compact cards per row**, so twice as many symbols fit on screen. The day's range bar and quote age are left to the detail view there.
+- **Phones: switching to Heatmap or Paper trading scrolls the view into place** instead of leaving it below the fold.
+- **Phones: the header credit no longer gets cut off.** On narrow screens **Alerts** shows as a bell with its count (screen readers still hear "Alerts").
+- The view switch (**Cards**, **Heatmap**, **Paper trading**) and the board's up/down summary share one row.
+- Coin cards drop the redundant "Crypto" tag, so names like Bitcoin and Ethereum are no longer cut short. Quote ages over two days read in days ("5d ago").
+- Logos show the coloured initials straight away and swap in the logo once it loads, so a slow or missing logo never leaves an empty white disc.
+- With a mouse, a card's **×** appears on hover or keyboard focus; touch screens still always show it.
+- The drag tip has a **Got it** button and stays hidden after it is used or after the first drag.
+- The data-source notes in the footer fold under **About the data**.
+
 ## [2.0.1] - 2026-12-15
 
 ### Changed

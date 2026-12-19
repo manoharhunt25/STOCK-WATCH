@@ -1,6 +1,6 @@
 // STOCK Watch page script (kept out of index.html so the page can forbid inline scripts).
 "use strict";
-const VERSION = "2.0.1";
+const VERSION = "2.0.2";
 // ===== YOUR KEYS (only for opening this file locally) ================
 // The hosted site uses keys stored on Netlify. To run this file from your
 // computer instead, paste keys here or into the fields at the top of the page.
@@ -149,10 +149,13 @@ function initials(sym){ return sym.replace(/[^A-Z0-9]/g,"").slice(0,sym.length>4
 function avColor(t){ let h=0; for(const ch of t) h=(h*31+ch.charCodeAt(0))>>>0; return AV_COLORS[h%AV_COLORS.length]; }
 function logoEl(key,sym,big){
   const el=document.createElement("span"); el.className="logo-av"+(big?" lg":""); el.setAttribute("aria-hidden","true");
+  // Initials show at once; the logo replaces them only after it loads, so a slow or missing logo never leaves an empty disc.
   const fallback=()=>{ el.className="logo-av initials"+(big?" lg":""); el.style.setProperty("--av",avColor(sym)); el.replaceChildren(document.createTextNode(initials(sym))); };
-  if(!onHttp){ fallback(); return el; }
-  const img=new Image(); img.alt=""; img.draggable=false; img.decoding="async"; img.loading="lazy"; img.referrerPolicy="no-referrer";
-  img.onerror=fallback; img.src="/api/logo?symbol="+encodeURIComponent(key);
+  fallback();
+  if(!onHttp) return el;
+  const img=new Image(); img.alt=""; img.draggable=false; img.decoding="async"; img.loading="lazy"; img.referrerPolicy="no-referrer"; img.className="ld";
+  img.onload=()=>{ if(!img.naturalWidth){ img.remove(); return; } el.className="logo-av"+(big?" lg":""); el.style.removeProperty("--av"); img.classList.remove("ld"); el.replaceChildren(img); };
+  img.onerror=()=>img.remove(); img.src="/api/logo?symbol="+encodeURIComponent(key);
   el.append(img); return el;
 }
 
@@ -178,7 +181,7 @@ const BELL='<svg class="icon" viewBox="0 0 24 24" fill="currentColor" aria-hidde
 const cardEls={};
 function makeCard(item){
   const el=document.createElement("div"); el.className="card"; el.dataset.key=item.key;
-  el.innerHTML=`<div class="top"><span class="id"><span class="sym"></span><span class="name"></span></span><span class="tags"><span class="bell" hidden title="Price alert set">${BELL}</span>${item.kind==="crypto"?'<span class="tag">Crypto</span>':item.otc?'<span class="tag">OTC</span>':""}<span class="age"></span><span class="live-dot" title="Waiting for prices"></span><button class="rm" type="button">×</button></span></div>
+  el.innerHTML=`<div class="top"><span class="id"><span class="sym"></span><span class="name"></span></span><span class="tags"><span class="bell" hidden title="Price alert set">${BELL}</span>${item.otc?'<span class="tag" title="Over-the-counter stock">OTC</span>':""}<span class="age"></span><span class="live-dot" title="Waiting for prices"></span><button class="rm" type="button">×</button></span></div>
    <div class="row"><span class="px">—</span><span class="chg fl">—</span></div>
    <svg class="spark" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"></svg>
    <div class="range" hidden><span class="lo"></span><span class="bar"><i style="left:50%"></i></span><span class="hi"></span></div>`;
@@ -223,9 +226,26 @@ function renderCatSelects(){
   $("addCat").hidden=!board.cats.length;
   if(!board.cats.length) $("addCat").value="";
 }
+// The drag tip shows until it is dismissed or the first card is dragged; the other tips explain why dragging is off.
+function renderDragHint(canDrag,q){
+  const h=$("dragHint");
+  if(!window.Sortable){ h.replaceChildren(); return; }
+  if(canDrag){
+    if(store.get("sw.tip.drag")){ h.replaceChildren(); return; }
+    const x=document.createElement("button"); x.type="button"; x.className="hint-x"; x.textContent="Got it";
+    x.addEventListener("click",()=>{ store.set("sw.tip.drag","1"); h.replaceChildren(); });
+    h.replaceChildren("Drag cards to reorder them or move them between categories.",x); return;
+  }
+  h.replaceChildren(sortMode!=="mine" ? "Switch the sort to My order to drag cards." : q ? "Clear the filter to drag cards." : "");
+}
+// Phones: filter, sort, import and categories sit behind one toggle, so the board starts on the first screen.
+function setTools(open){ $("toolbar").classList.toggle("tools-open",open); $("toolsToggle").setAttribute("aria-expanded",String(open)); }
+function markTools(){ const active=!!$("q").value.trim()||sortMode!=="mine"; $("toolsToggle").replaceChildren("Filter & sort",...(active?[Object.assign(document.createElement("span"),{className:"dotx",title:"Filter or sort is on"})]:[])); }
+$("toolsToggle").addEventListener("click",()=>setTools($("toolsToggle").getAttribute("aria-expanded")!=="true"));
 function renderBoard(){
+  markTools();
   const empty=!board.items.length;
-  $("emptyState").hidden=!empty; $("boardWrap").hidden=empty; $("tools").hidden=empty;
+  $("emptyState").hidden=!empty; $("boardWrap").hidden=empty; $("tools").hidden=empty; $("toolsToggle").hidden=empty;
   renderChips(); renderCatSelects();
   sortables.forEach(s=>s.destroy()); sortables=[];
   const q=$("q").value.trim().toLowerCase();
@@ -245,11 +265,11 @@ function renderBoard(){
     list.forEach(i=>grid.append(cardEls[i.key].el));
     el.append(grid); frag.append(el);
     if(canDrag) sortables.push(Sortable.create(grid,{group:"board",animation:150,delay:180,delayOnTouchOnly:true,filter:".rm",preventOnFilter:false,
-      ghostClass:"ghost",chosenClass:"chosen",onEnd:syncFromDom}));
+      ghostClass:"ghost",chosenClass:"chosen",onEnd:(e)=>{ if(!store.get("sw.tip.drag")){ store.set("sw.tip.drag","1"); $("dragHint").replaceChildren(); } syncFromDom(e); }}));
   }
   $("board").replaceChildren(frag);
   if(q && !$("board").children.length){ const p=document.createElement("p"); p.className="hint"; p.textContent="Nothing on your board matches that filter."; $("board").append(p); }
-  $("dragHint").textContent = !window.Sortable ? "" : canDrag ? "Drag cards to reorder them or move them between categories." : sortMode!=="mine" ? "Switch the sort to My order to drag cards." : q ? "Clear the filter to drag cards." : "";
+  renderDragHint(canDrag,q);
   renderBells();
 }
 function syncFromDom(){
@@ -306,7 +326,7 @@ function paint(){
 
 // "As of" ages: how old the last trade is. Shown when a quote is over a minute old while
 // its market is open (always open for crypto); the dot turns amber past 5 minutes.
-function ageTxt(ms){ const m=Math.floor(ms/60000); return m<60?m+"m ago":Math.floor(m/60)+"h ago"; }
+function ageTxt(ms){ const m=Math.floor(ms/60000); return m<60?m+"m ago":m<2880?Math.floor(m/60)+"h ago":Math.floor(m/1440)+"d ago"; }
 function paintAge(s,e){
   const open = s.kind==="crypto" || localSession()==="regular";
   const age = s.asOf ? Date.now()-s.asOf : null;
@@ -1279,7 +1299,9 @@ function applyBoardView(){
   $("board").hidden=heat||pp; $("heat").hidden=!heat; $("paper").hidden=!pp; $("dragHint").hidden=heat||pp;
   if(heat||pp) $("chips").hidden=true;
 }
-$("boardView").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; boardView=b.dataset.v; store.set("sw.boardview",boardView); renderBoard(); if(boardView==="heat") hmRefresh(); if(boardView==="paper") renderPaper(); });
+$("boardView").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; boardView=b.dataset.v; store.set("sw.boardview",boardView); renderBoard(); if(boardView==="heat") hmRefresh(); if(boardView==="paper") renderPaper();
+  // On small screens, bring the chosen view to the top instead of leaving it below the fold
+  if(innerWidth<=760){ const r=$("viewRow").getBoundingClientRect(); if(r.top<0||r.top>innerHeight*0.35) $("viewRow").scrollIntoView({block:"start",behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"}); } });
 $("hmPeriod").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; hm.period=b.dataset.p;
   if(hm.period==="custom"&&!hm.from){ const d=new Date(); d.setMonth(d.getMonth()-3); hm.from=ymd(d); }
   saveHm(); hmRefresh(); });

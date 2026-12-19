@@ -131,7 +131,7 @@ h1{font:800 20px/1 var(--font);letter-spacing:-.01em;margin:0}
 .symlist .sl-name{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
 .symlist .sl-tag{font-size:11px;font-weight:700;color:var(--accent);background:var(--accent-bg);border-radius:999px;padding:2px 8px;flex:none}
 .symlist .sl-hint{color:var(--muted);font-size:12px;cursor:default;padding:6px 10px 4px}
-@media (max-width:560px){ .symwrap{flex:1 1 100%} #addSym{width:100%} .symlist{width:100%} }
+@media (max-width:560px){ .symwrap{flex:1 1 0;min-width:0} #addSym{width:100%} .symlist{width:100%} }
 .addmsg{font-size:12px;color:var(--muted);flex-basis:100%;min-height:0}
 .addmsg:empty{display:none}
 .addmsg.err{color:var(--down)} .addmsg.ok{color:var(--up)}
@@ -151,7 +151,16 @@ h1{font:800 20px/1 var(--font);letter-spacing:-.01em;margin:0}
 .chip:hover{color:var(--fg)}
 .chip[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .hint{font-size:12px;color:var(--muted);margin:10px 0 0}
-.view-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}
+.view-row{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;margin-top:22px;scroll-margin-top:96px}
+.view-row .breadth{margin-top:0;flex:1 1 320px}
+.hint .hint-x{border:0;background:none;color:var(--accent);font:700 12px/1 var(--font);cursor:pointer;padding:2px 4px;margin-left:4px;border-radius:4px}
+.hint .hint-x:hover{text-decoration:underline}
+#toolsToggle{display:none}
+#toolsToggle[aria-expanded="true"]{border-color:var(--accent);color:var(--accent)}
+#toolsToggle .dotx{width:6px;height:6px;border-radius:50%;background:var(--accent);display:inline-block;margin-left:6px;vertical-align:middle}
+footer details{margin:0}
+footer summary{cursor:pointer;font-weight:700;color:var(--fg);width:max-content;list-style-position:outside}
+footer details p{margin:6px 0 0}
 
 /* Paper trading: practice account kept in this browser */
 .paper{margin-top:18px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
@@ -253,11 +262,15 @@ h1{font:800 20px/1 var(--font);letter-spacing:-.01em;margin:0}
 .range .bar i{position:absolute;top:-3px;width:3px;height:10px;background:var(--fg);border-radius:2px;transform:translateX(-1.5px)}
 .rm{border:0;background:transparent;color:var(--muted);cursor:pointer;font:600 18px/1 var(--font);padding:0 6px 2px;border-radius:6px;margin-right:-6px;opacity:.7}
 .rm:hover,.rm:focus-visible{color:var(--down);background:var(--down-bg);opacity:1}
+/* With a mouse, the remove button appears on hover so cards stay calm; touch screens always show it */
+@media (hover:hover) and (pointer:fine){ .card .rm{opacity:0} .card:hover .rm,.card:focus-within .rm{opacity:.7} .card .rm:hover,.card .rm:focus-visible{opacity:1} }
 
 /* Logos: on a light disc so dark marks stay visible in both themes; initials when there's no logo */
 .logo-av{width:38px;height:38px;flex:none;border-radius:50%;background:var(--logo-bg);display:grid;place-items:center;overflow:hidden;
   box-shadow:0 0 0 1px var(--line);font:800 13px/1 var(--font);color:#fff;letter-spacing:-.02em;user-select:none}
+.logo-av{position:relative}
 .logo-av img{width:72%;height:72%;object-fit:contain;display:block}
+.logo-av img.ld{position:absolute;opacity:0}
 .logo-av.initials{background:var(--av,#5b6b8c);box-shadow:none}
 .logo-av.lg{width:52px;height:52px;font-size:17px}
 
@@ -371,6 +384,29 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
   .bench{grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:82%;overflow-x:auto;scroll-snap-type:x mandatory;
     margin-inline:-12px;padding:2px 12px 6px;scrollbar-width:none} .bench::-webkit-scrollbar{display:none}
   .btile{scroll-snap-align:start} .btile .px{font-size:26px} .modal-card{padding:18px 16px;border-radius:16px} .sh-head h2{font-size:24px} .sh-price .px{font-size:28px}
+  .maker{letter-spacing:.06em;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+}
+@media (max-width:440px){
+  #alertsBtn .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap} #alertsBtn{padding-inline:10px}
+  /* add row first (search + Add), then kind, category and the tools toggle; tools open on demand */
+  .toolbar{margin-top:20px;padding:10px;gap:8px}
+  .addbox{width:100%;gap:8px}
+  .addbox .symwrap{order:1;flex:1 1 calc(100% - 80px)} #addBtn{order:2}
+  .addbox .seg button{padding-inline:10px} #toolsToggle{padding-inline:11px} #addCat{min-width:108px} .addbox .seg{order:3} #addCat{order:4;flex:1 1 0;min-width:0} #toolsToggle{order:5;display:inline-flex;margin-left:auto} .addmsg{order:6;flex-basis:100%}
+  .addmsg:empty{display:none}
+  .toolbar > .spacer{display:none}
+  .tools{display:none} .toolbar.tools-open .tools{display:flex}
+  .tools #sort{flex:1 1 0;min-width:0}
+  /* two compact cards per row */
+  .wall{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .card{padding:11px 11px 10px;gap:6px;border-radius:14px}
+  .card .top{gap:8px} .card .logo-av{width:30px;height:30px;font-size:11px}
+  .card .sym{font-size:15px} .card .name{font-size:11px}
+  .card .px{font-size:17px} .chg{font-size:11px;padding:4px 7px}
+  .card .age,.card .range{display:none}
+  .card svg.spark{height:28px}
+  .view-row{scroll-margin-top:118px}
+  .breadth .num{flex-basis:100%}
 }
 </style>
 </head>
@@ -387,7 +423,7 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
   <button class="btn icon-only" type="button" id="themeBtn" aria-label="Switch to light theme" title="Switch to light theme"></button>
   <button class="btn" type="button" id="alertsBtn" aria-haspopup="dialog">
     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
-    Alerts<span class="count" id="alertCount" hidden>0</span>
+    <span class="lbl">Alerts</span><span class="count" id="alertCount" hidden>0</span>
   </button>
   </div>
   <form class="keys" id="keyForm" hidden>
@@ -410,7 +446,7 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
 <div class="section-label">Markets</div>
 <div class="bench" id="bench"></div>
 
-<div class="toolbar">
+<div class="toolbar" id="toolbar">
   <form class="addbox" id="addForm" autocomplete="off">
     <div class="seg" role="group" aria-label="What to add">
       <button type="button" data-kind="stock" aria-pressed="true">Stock</button>
@@ -422,8 +458,9 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
         role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="symList" aria-label="Company name, coin name or ticker">
       <ul id="symList" class="symlist" role="listbox" aria-label="Matches" hidden></ul>
     </div>
-    <select id="addCat" class="field" aria-label="Category" hidden></select>
+    <select id="addCat" class="field" aria-label="Category for the symbol you add" title="Category for the symbol you add" hidden></select>
     <button class="btn primary" type="submit" id="addBtn">Add</button>
+    <button class="btn" type="button" id="toolsToggle" aria-expanded="false" aria-controls="tools">Filter &amp; sort</button>
     <span class="addmsg" id="addMsg" role="status" aria-live="polite"></span>
   </form>
   <div class="spacer"></div>
@@ -452,16 +489,16 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
 </section>
 
 <div id="boardWrap" hidden>
-  <div class="breadth">
-    <span class="src">Your board</span>
-    <div class="gauge" id="gauge"><i class="g-up"></i><i class="g-fl"></i><i class="g-dn"></i></div>
-    <span class="num" id="breadthTxt">—</span>
-  </div>
-  <div class="view-row">
+  <div class="view-row" id="viewRow">
     <div class="seg" id="boardView" role="group" aria-label="Board view">
       <button type="button" data-v="cards" aria-pressed="true">Cards</button>
       <button type="button" data-v="heat" aria-pressed="false">Heatmap</button>
       <button type="button" data-v="paper" aria-pressed="false">Paper trading</button>
+    </div>
+    <div class="breadth">
+      <span class="src">Your board</span>
+      <div class="gauge" id="gauge"><i class="g-up"></i><i class="g-fl"></i><i class="g-dn"></i></div>
+      <span class="num" id="breadthTxt">—</span>
     </div>
   </div>
   <div class="chips" id="chips"></div>
@@ -663,7 +700,7 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
 <footer>
-  <span>Stocks and ETFs: Alpaca (IEX real-time trades; consolidated history back to 2016), refreshed every 5 s while this page is in view during market hours, every 30 s in a background tab and every 5 min when the market is closed. Crypto: Alpaca, every 5 s (30 s in the background). OTC stocks and pre-2016 history: Twelve Data. News: major outlets (Reuters, Bloomberg, CNBC, WSJ and others) through Google News or Bing News, then Yahoo Finance and Alpaca as fallbacks. Logos: Financial Modeling Prep. Backtests use daily closing prices. Market strip shows Nasdaq-100, Dow and S&amp;P 500 index points: the latest official close (FRED, St. Louis Fed) moved live with QQQ, DIA and SPY. Prices outside regular hours reflect the last trade.</span>
+  <details><summary>About the data</summary><p>Stocks and ETFs: Alpaca (IEX real-time trades; consolidated history back to 2016), refreshed every 5 s while this page is in view during market hours, every 30 s in a background tab and every 5 min when the market is closed. Crypto: Alpaca, every 5 s (30 s in the background). OTC stocks and pre-2016 history: Twelve Data. News: major outlets (Reuters, Bloomberg, CNBC, WSJ and others) through Google News or Bing News, then Yahoo Finance and Alpaca as fallbacks. Logos: Financial Modeling Prep. Backtests use daily closing prices. Market strip shows Nasdaq-100, Dow and S&amp;P 500 index points: the latest official close (FRED, St. Louis Fed) moved live with QQQ, DIA and SPY. Prices outside regular hours reflect the last trade.</p></details>
   <span class="credit">Product of <a href="https://github.com/manoharhunt25" target="_blank" rel="noopener">M7 FOUNDRY</a></span>
   <span>Your board, categories and alerts are stored in this browser. If you turn on notifications, a copy of your alerts is kept on the server to send them. Not investment advice. <span id="verFoot"></span></span>
 </footer>
