@@ -3,6 +3,20 @@
 All notable changes to STOCK Watch are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] - 2026-12-19
+
+### Added
+- **Forecast tab** in each symbol's detail view, like a weather forecast for the price: a likely range (50% chance) and a wide range (80% chance) for 1 week, 1 month and 3 months (7, 30 and 90 days for crypto), drawn as a cone after the recent price line, with a plain-language summary, the typical daily move and a table of all three horizons.
+  - The spread comes from daily volatility: half a recent-weighted average (RiskMetrics, λ = 0.94), half the past year. There is no trend: the middle of the range is today's price.
+  - A **self-check** replays the method over the past two years and shows how often the 80% range held, says whether the range has run too narrow or too wide, and warns when the check rests on only a few separate periods.
+  - Uses the same daily prices as **Backtest**, so it makes no extra API calls. Tested on simulated random walks, where the 80% range holds 79–81% of the time.
+- **Group by category** switch next to **Categories**. Off by default.
+
+### Changed
+- **The board is one list by default**, with every symbol together. Category sections, filter chips and the category picker next to **Add** appear when **Group by category** is on; the choice is remembered. Dragging in the single list only reorders cards and keeps their categories.
+- The heatmap's whole-board view follows the same setting: one group by default, grouped by category when grouping is on.
+- README screenshots refreshed for the new interface: board, forecast, heatmap, paper trading, light theme with grouping, news, backtest and phones.
+
 ## [2.0.2] - 2026-12-19
 
 ### Changed

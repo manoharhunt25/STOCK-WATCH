@@ -2,7 +2,7 @@
 
 # STOCK Watch
 
-[![Version](https://img.shields.io/badge/version-2.0.2-2f6fd6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.1.0-2f6fd6)](CHANGELOG.md)
 [![Cloudflare Workers](https://img.shields.io/badge/hosted%20on-Cloudflare%20Workers-f38020)](https://developers.cloudflare.com/workers/)
 
 A live market board you build yourself. Add the stocks, ETFs and crypto you care about, group them into your own categories, arrange them by dragging, and set price alerts in both directions.
@@ -11,24 +11,34 @@ A live market board you build yourself. Add the stocks, ETFs and crypto you care
 
 Every visitor starts with an empty board. Boards, categories and alerts are saved in each visitor's own browser, so you can share the link and everyone gets their own. Nobody needs an API key: the data keys live on the server.
 
+**New in 2.1:** a **Forecast** tab with ranges of odds for each symbol, and one list as the default board (grouping by category is now optional).
+
 **New in 2.0:** a redesigned interface with a light/dark toggle, company and coin logos, a heatmap of your whole portfolio for any period, paper trading, headlines from major outlets, "as of" ages on every card, and price alerts that reach your phone or computer even when STOCK Watch is closed. See the [changelog](CHANGELOG.md).
 
 ## Screenshots
 
-<p align="center"><img src="docs/screenshots/dashboard-dark.png" alt="STOCK Watch board in dark theme: index points for the Nasdaq-100, Dow Jones and S&P 500, then cards with company logos, prices, day change and intraday sparklines, grouped into Big Tech, Semis and AI &amp; Cloud" width="100%"></p>
+<p align="center"><img src="docs/screenshots/dashboard-dark.png" alt="STOCK Watch in the dark theme: Nasdaq-100, Dow Jones and S&amp;P 500 in index points, then the board as one list of cards with company logos, prices, day change and sparklines" width="100%"></p>
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/dashboard-light.png" alt="The same board in the light theme"><br><sub><b>Light theme.</b> Toggle in the header; follows your device until you choose.</sub></td>
-    <td width="50%"><img src="docs/screenshots/news-light.png" alt="Apple detail view showing recent headlines from The Motley Fool, Yahoo Finance, The New York Times and The Wall Street Journal"><br><sub><b>News from major outlets</b>, with outlet badges and age.</sub></td>
+    <td width="50%"><img src="docs/screenshots/forecast-dark.png" alt="Apple's Forecast tab: price over the past three months, then a cone showing the 50% and 80% ranges for the next month, with a table for one week, one month and three months and the past accuracy of each range"><br><sub><b>Forecast.</b> Where the price could be in a week, a month or three months, as ranges of odds, with a self-check of past accuracy.</sub></td>
+    <td width="50%"><img src="docs/screenshots/heatmap-dark.png" alt="Heatmap of the board over one year, tiles coloured green for gains and red for losses, with a hover card for NVIDIA"><br><sub><b>Heatmap</b> of the whole board or chosen symbols, for any period.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/screenshots/backtest-dark.png" alt="Backtest of monthly investing in Apple over 3 years, with portfolio value against amount invested"><br><sub><b>Backtesting</b> on daily prices, compared with buy and hold.</sub></td>
-    <td width="50%"><img src="docs/screenshots/phone-pair.png" alt="The board on a phone in dark and light themes, with a compact header and a swipeable market strip"><br><sub><b>On phones:</b> compact header and a swipeable market strip.</sub></td>
+    <td width="50%"><img src="docs/screenshots/dashboard-light.png" alt="The board in the light theme with Group by category turned on: Big Tech, Chips, AI &amp; Cloud and Crypto sections with filter chips"><br><sub><b>Light theme, grouped by category.</b> One list is the default; turn on <b>Group by category</b> for sections.</sub></td>
+    <td width="50%"><img src="docs/screenshots/paper-dark.png" alt="Paper trading view with account value, cash, invested amount, gains, a positions table and order history"><br><sub><b>Paper trading</b> with pretend cash at live prices.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/news-light.png" alt="Apple detail view with recent headlines from major outlets"><br><sub><b>News from major outlets</b>, with outlet badges and age.</sub></td>
+    <td width="50%"><img src="docs/screenshots/backtest-dark.png" alt="Backtest of monthly investing in Apple over three years, portfolio value against amount invested"><br><sub><b>Backtesting</b> on daily prices, compared with buy and hold.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/phone-pair.png" alt="The board on a phone in dark and light themes: one-row add box, Filter &amp; sort button and two cards per row"><br><sub><b>On phones:</b> the board starts on the first screen, two cards per row.</sub></td>
+    <td width="50%"></td>
   </tr>
 </table>
 
-<sub>Screenshots use real market data from Friday, December 4, 2026 (Alpaca, FRED) and real headlines. Not investment advice.</sub>
+<sub>Screenshots use real market data (Alpaca, FRED) and real headlines. Forecast ranges are estimates, not predictions. Not investment advice.</sub>
 
 ---
 
@@ -36,8 +46,9 @@ Every visitor starts with an empty board. Boards, categories and alerts are save
 
 - **Your own board.** Add any US stock or ETF, or any crypto Alpaca supports, by name or ticker: type "apple", "nvidia" or "bitcoin" and pick from the dropdown, or type a ticker like TSLA. Name search runs in your browser over a list of about 5,900 US stocks and ETFs (`public/symbols.txt`, rebuilt with `node scripts/build-symbols.mjs`), so it's instant and costs no API calls. Each symbol is checked before it's added, and the company or coin name is filled in. Quick-add buttons and a sample watchlist help you get started. Remove a card with its **×**, and use **Undo** if you change your mind.
 - **Import a list.** Paste tickers from anywhere (a spreadsheet, a broker's watchlist, a note) into **Import list**. Company names, prices and other text are ignored, coin tickers like BTC are added as crypto, familiar symbols are sorted into categories, and anything not found is reported. The sample watchlist can also be loaded from here at any time.
-- **Custom categories.** Create, rename and delete categories (for example "Long term", "Earnings this week", "Crypto"). The board shows a section per category, with filter chips to focus on one.
-- **Drag to arrange.** Drag cards to reorder them or move them between categories, on desktop or touch. Each card's detail view also has a category picker and **Move earlier / Move later** buttons.
+- **One list, or grouped.** The board shows every symbol in one list by default. Turn on **Group by category** (next to **Categories**) to see a section per category, with filter chips to focus on one; the choice is remembered.
+- **Custom categories.** Create, rename and delete categories (for example "Long term", "Earnings this week", "Crypto"), and set a symbol's category in its detail view or when adding it.
+- **Drag to arrange.** Drag cards to reorder them, on desktop or touch; with grouping on, drag them between categories too. Each card's detail view also has a category picker and **Move earlier / Move later** buttons.
 - **Two-way price alerts.** For any symbol, set a *falls to* price below the current price, a *rises to* price above it, or both. When the price crosses a level you get an on-page alert, a browser notification and a short sound. Alert levels are drawn on the chart, and the **Alerts** panel lists every alert with its status. Triggered alerts turn off and can be turned back on.
 - **Heatmap.** Switch the board to **Heatmap** to see every symbol as a tile coloured by how much it moved: red for losses, green for gains, deeper for bigger moves. Pick the period (1D, 5D, 1M, 3M, 6M, YTD, 1Y, 5Y or your own dates), the whole board, one category or hand-picked symbols, and equal-size tiles or tiles sized by **your holdings** (enter the shares you own in each symbol's detail view). Hover a tile, or tap it on a phone, for the logo, company name, the price at the start and end of the period, the change and your holding's value. Tiles are grouped by category, and the colour scale widens for longer periods.
 - **Paper trading.** Practise with pretend money ($10,000, $100,000 or $1,000,000 to start). Open any symbol and use **Paper trade** to buy or sell at the live price (fractional amounts allowed). The **Paper trading** view shows account value, cash, positions with average cost and gains, closed-trade gains and your order history. Saved only in your browser; **Start over** resets it.
@@ -46,6 +57,7 @@ Every visitor starts with an empty board. Boards, categories and alerts are save
 - **Installable.** Add STOCK Watch to your phone's Home Screen or install it from the browser to use it like an app.
 - **Live prices, light on requests.** While the page is in view during market hours, stocks refresh every 5 seconds and crypto every 5 seconds. In a background tab both slow to every 30 seconds, and when the market is closed stocks refresh every 5 minutes. Crypto comes straight from Alpaca's public feed, so it costs the server nothing. OTC stocks refresh every 2 minutes during market hours.
 - **Price history.** Open any card for an interactive chart with **1D, 5D, 1M, 6M, YTD, 5Y and Lifetime** ranges, a hover tooltip, and range stats.
+- **Forecast.** Open any card and choose **Forecast** to see where the price could be in 1 week, 1 month or 3 months, like a weather forecast: a likely range (50% chance) and a wide range (80% chance), drawn as a cone after the price chart. The ranges come from how much the price has moved day to day (recent days count more) and assume no trend up or down. A self-check replays the method over the past two years and shows how often the 80% range actually held. It shows odds, not a prediction, and isn't investment advice.
 - **Backtesting.** Open any card and choose **Backtest** to test a trading rule on its daily prices over 1, 3 or 5 years or all available history. Built-in strategies: moving-average crossover (for example the 50/200 "golden cross"), RSI oversold/overbought, breakout to new highs, and monthly investing. Each result is compared with simply buying and holding, with total and yearly return, worst drop, number of trades, win rate, time invested, an approximate Sharpe ratio, an equity chart and recent trades. Settings and a per-trade cost are adjustable. Runs in the browser with no extra API keys.
 - **News from major outlets.** The **News** view on each card lists the latest headlines about that company or coin from established outlets (Reuters, Bloomberg, CNBC, The Wall Street Journal, Financial Times, MarketWatch, Barron's, AP and others), searched through Google News and Bing News (plus Yahoo Finance's feed for the ticker), with outlet and age. Only stories that name the company, coin or ticker are shown. If those outlets have nothing recent, it falls back to Alpaca's news feed and says so.
 - **Company logos.** Every card and detail view shows the company or coin logo; symbols without one get a coloured initials badge.
