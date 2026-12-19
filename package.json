@@ -1,6 +1,6 @@
 {
   "name": "stock-watch",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "Build your own live board of stocks and crypto, with price alerts and custom categories.",
   "private": true,
   "type": "module",

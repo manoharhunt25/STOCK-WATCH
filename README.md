@@ -2,7 +2,7 @@
 
 # STOCK Watch
 
-[![Version](https://img.shields.io/badge/version-2.0.1-2f6fd6)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.0.2-2f6fd6)](CHANGELOG.md)
 [![Cloudflare Workers](https://img.shields.io/badge/hosted%20on-Cloudflare%20Workers-f38020)](https://developers.cloudflare.com/workers/)
 
 A live market board you build yourself. Add the stocks, ETFs and crypto you care about, group them into your own categories, arrange them by dragging, and set price alerts in both directions.
