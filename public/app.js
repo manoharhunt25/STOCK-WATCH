@@ -1,6 +1,6 @@
 // STOCK Watch page script (kept out of index.html so the page can forbid inline scripts).
 "use strict";
-const VERSION = "2.0.2";
+const VERSION = "2.1.0";
 // ===== YOUR KEYS (only for opening this file locally) ================
 // The hosted site uses keys stored on Netlify. To run this file from your
 // computer instead, paste keys here or into the fields at the top of the page.
@@ -210,9 +210,13 @@ function sortList(list){
   return [...list].sort(f);
 }
 function sections(){ return [...board.cats.map(c=>({id:c.id,name:c.name})), {id:null,name:board.cats.length?"Unsorted":"Watchlist"}]; }
+// One list of every symbol is the default; "Group by category" adds section headings, chips and drag between groups.
+let groupPref=store.get("sw.group")==="1";
+const grouped=()=>groupPref&&board.cats.length>0;
+function setGrouping(on){ groupPref=on; store.set("sw.group",on?"1":"0"); renderBoard(); if(boardView==="heat") hmRefresh(); }
 function renderChips(){
   const box=$("chips");
-  if(!board.cats.length){ box.hidden=true; filterCat="all"; return; }
+  if(!grouped()){ box.hidden=true; filterCat="all"; return; }
   const opts=[{id:"all",name:"All"},...board.cats.map(c=>({id:c.id,name:c.name}))];
   if(board.items.some(i=>!i.cat)) opts.push({id:"none",name:"Unsorted"});
   if(!opts.some(o=>o.id===filterCat)) filterCat="all";
@@ -223,8 +227,9 @@ function renderCatSelects(){
   for(const id of ["addCat","shCat"]){ const sel=$(id), keep=sel.value;
     sel.replaceChildren(new Option("Unsorted",""), ...board.cats.map(c=>new Option(c.name,c.id)));
     sel.value=[...sel.options].some(o=>o.value===keep)?keep:""; }
-  $("addCat").hidden=!board.cats.length;
-  if(!board.cats.length) $("addCat").value="";
+  $("addCat").hidden=!grouped();
+  if(!grouped()) $("addCat").value="";
+  const gb=$("groupBtn"); gb.setAttribute("aria-pressed",String(groupPref)); gb.title=board.cats.length?"Show your categories as separate groups":"Create categories to group your board";
 }
 // The drag tip shows until it is dismissed or the first card is dragged; the other tips explain why dragging is off.
 function renderDragHint(canDrag,q){
@@ -241,6 +246,8 @@ function renderDragHint(canDrag,q){
 // Phones: filter, sort, import and categories sit behind one toggle, so the board starts on the first screen.
 function setTools(open){ $("toolbar").classList.toggle("tools-open",open); $("toolsToggle").setAttribute("aria-expanded",String(open)); }
 function markTools(){ const active=!!$("q").value.trim()||sortMode!=="mine"; $("toolsToggle").replaceChildren("Filter & sort",...(active?[Object.assign(document.createElement("span"),{className:"dotx",title:"Filter or sort is on"})]:[])); }
+$("groupBtn").addEventListener("click",()=>{ const on=!groupPref; setGrouping(on);
+  if(on&&!board.cats.length){ $("catsBtn").click(); } });
 $("toolsToggle").addEventListener("click",()=>setTools($("toolsToggle").getAttribute("aria-expanded")!=="true"));
 function renderBoard(){
   markTools();
@@ -250,18 +257,18 @@ function renderBoard(){
   sortables.forEach(s=>s.destroy()); sortables=[];
   const q=$("q").value.trim().toLowerCase();
   const canDrag = sortMode==="mine" && !q && !!window.Sortable;
-  const frag=document.createDocumentFragment();
-  for(const sec of sections()){
-    if(filterCat!=="all" && filterCat!==(sec.id??"none")) continue;
-    let list=board.items.filter(i=>(i.cat||null)===sec.id);
-    if(sec.id===null && !list.length && board.cats.length) continue;
+  const frag=document.createDocumentFragment(), single=!grouped();
+  for(const sec of single?[{id:"*",name:""}]:sections()){
+    if(!single && filterCat!=="all" && filterCat!==(sec.id??"none")) continue;
+    let list=single?board.items.slice():board.items.filter(i=>(i.cat||null)===sec.id);
+    if(!single && sec.id===null && !list.length && board.cats.length) continue;
     if(q){ list=list.filter(i=>i.sym.toLowerCase().includes(q)||i.name.toLowerCase().includes(q)); if(!list.length) continue; }
     list=sortList(list);
     const el=document.createElement("section"); el.className="sec";
-    if(board.cats.length){ const h=document.createElement("div"); h.className="sec-head";
+    if(!single){ const h=document.createElement("div"); h.className="sec-head";
       const t=document.createElement("h2"); t.textContent=sec.name; const n=document.createElement("span"); n.className="n"; n.textContent=list.length+(list.length===1?" item":" items");
       h.append(t,n); el.append(h); }
-    const grid=document.createElement("div"); grid.className="wall"+(list.length?"":" is-empty"); grid.dataset.cat=sec.id??"";
+    const grid=document.createElement("div"); grid.className="wall"+(list.length?"":" is-empty"); grid.dataset.cat=sec.id??""; if(single) grid.dataset.single="1";
     list.forEach(i=>grid.append(cardEls[i.key].el));
     el.append(grid); frag.append(el);
     if(canDrag) sortables.push(Sortable.create(grid,{group:"board",animation:150,delay:180,delayOnTouchOnly:true,filter:".rm",preventOnFilter:false,
@@ -274,6 +281,11 @@ function renderBoard(){
 }
 function syncFromDom(){
   const byKey=new Map(board.items.map(i=>[i.key,i])), shown=new Map(), shownKeys=new Set();
+  const one=document.querySelector('#board .wall[data-single="1"]');
+  if(one){ // single list: reorder only, categories stay as they are
+    const keys=[...one.querySelectorAll(".card")].map(c=>c.dataset.key), next=keys.map(k=>byKey.get(k)).filter(Boolean);
+    board.items.forEach(it=>{ if(!next.includes(it)) next.push(it); });
+    board.items=next; saveBoard(); renderBoard(); return; }
   document.querySelectorAll("#board .wall").forEach(w=>{ const keys=[...w.querySelectorAll(".card")].map(c=>c.dataset.key); shown.set(w.dataset.cat||null,keys); keys.forEach(k=>shownKeys.add(k)); });
   shown.forEach((keys,cat)=>keys.forEach(k=>{ const it=byKey.get(k); if(it) it.cat=cat; }));
   const next=[];
@@ -764,7 +776,7 @@ $("catForm").addEventListener("submit",e=>{ e.preventDefault();
   const v=$("catName").value.trim(); if(!v){ catMsg("Type a name for the category.","err"); return; }
   if(board.cats.some(c=>c.name.toLowerCase()===v.toLowerCase())){ catMsg("You already have a category with that name.","err"); return; }
   if(board.cats.length>=20){ catMsg("You can have up to 20 categories.","err"); return; }
-  board.cats.push({id:uid(),name:v}); $("catName").value=""; saveBoard(); renderCats(); renderBoard(); catMsg(`Added ${v}. Drag cards into it, or pick it when adding.`,"ok"); });
+  board.cats.push({id:uid(),name:v}); $("catName").value=""; saveBoard(); renderCats(); renderBoard(); catMsg(grouped()?`Added ${v}. Drag cards into it, or pick it when adding.`:`Added ${v}. Set a symbol's category in its detail view, or turn on Group by category to drag cards into it.`,"ok"); });
 $("catsBtn").addEventListener("click",()=>{ catMsg(""); renderCats(); openModal($("catsDlg"),$("catName")); });
 
 // ---------- Price alerts ----------
@@ -1203,7 +1215,7 @@ function hmLayout(){
   const W=map.clientWidth||600, H=Math.round(W<560?Math.max(420,W*1.3):Math.min(640,Math.max(380,W*.52)));
   map.style.height=H+"px";
   // Group by category when showing the whole board and there's more than one category
-  const groups=[]; if(hm.scope==="all"&&board.cats.length){ for(const sec of sections()){ const g=nodes.filter(n=>(n.it.cat||null)===sec.id); if(g.length) groups.push({name:sec.name,nodes:g,w:g.reduce((a,n)=>a+n.w,0)}); } }
+  const groups=[]; if(hm.scope==="all"&&grouped()){ for(const sec of sections()){ const g=nodes.filter(n=>(n.it.cat||null)===sec.id); if(g.length) groups.push({name:sec.name,nodes:g,w:g.reduce((a,n)=>a+n.w,0)}); } }
   else groups.push({name:"",nodes,w:nodes.reduce((a,n)=>a+n.w,0)});
   groups.sort((a,b)=>b.w-a.w); groups.forEach(g=>g.nodes.sort((a,b)=>b.w-a.w));
   const frag=document.createDocumentFragment();
@@ -1489,7 +1501,7 @@ function drawChart(){
     const left=x(i)/W*rc.width; tip.style.left=Math.min(Math.max(0,left-tip.offsetWidth/2),rc.width-tip.offsetWidth)+"px"; };
   svg.onpointerleave=()=>{ svg.querySelector("#hov")?.setAttribute("visibility","hidden"); $("tip").hidden=true; };
 }
-window.addEventListener("resize",()=>{ if($("sheet").hidden) return; if(view==="chart"&&cur.pts) drawChart(); if(view==="bt"&&bt.last&&bt.key===cur.sym) drawEquity(bt.last); });
+window.addEventListener("resize",()=>{ if($("sheet").hidden) return; if(view==="chart"&&cur.pts) drawChart(); if(view==="bt"&&bt.last&&bt.key===cur.sym) drawEquity(bt.last); if(view==="fc"&&fc.res&&fc.key===cur.sym) renderForecast(); });
 setInterval(()=>{ if(cur.sym&&cur.rk==="1D"&&cur.src){ const hit=HCACHE.get(cur.sym+"|1D"); if(hit) render(hit.data,RANGES[0]); } },5000);
 
 // ---------- Detail views: Chart / Backtest / News ----------
@@ -1497,12 +1509,116 @@ let view=store.get("sw.view")||"chart";
 function setView(v){
   view=v; store.set("sw.view",v);
   document.querySelectorAll("#views button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===v));
-  $("vChart").hidden=v!=="chart"; $("vBt").hidden=v!=="bt"; $("vNews").hidden=v!=="news";
+  $("vChart").hidden=v!=="chart"; $("vBt").hidden=v!=="bt"; $("vNews").hidden=v!=="news"; $("vFc").hidden=v!=="fc";
+  if(v==="fc") runForecast();
   if(v==="chart" && cur.pts) drawChart();
   if(v==="bt"){ if(bt.key!==cur.sym) runBacktest(); else if(bt.last) drawEquity(bt.last); }
   if(v==="news") loadNews();
 }
 $("views").addEventListener("click",e=>{ const b=e.target.closest("button[data-v]"); if(b) setView(b.dataset.v); });
+
+// ---------- Forecast: a range of odds, like a weather forecast ----------
+// The spread of the range comes from how much the price has moved day to day (half an exponentially
+// weighted average that favours recent days, half the past year). There is no trend: the middle of the
+// range is today's price. A self-check replays the same method over the past two years and counts how
+// often the 80% range actually held.
+const FC_Z={50:0.6745,80:1.2816};
+const FC_H={stock:[["1 week",5],["1 month",21],["3 months",63]],crypto:[["1 week",7],["1 month",30],["3 months",90]]};
+const fc={key:null,res:null,h:1,req:0};
+/** Daily volatility (as a log-return standard deviation) at each index, using only data up to it. */
+function fcSigmas(rets){
+  const n=rets.length, out=new Array(n).fill(null); if(n<60) return out;
+  let ew=rets.slice(0,20).reduce((a,r)=>a+r*r,0)/20, s1=0, s2=0;
+  for(let i=0;i<n;i++){
+    const r=rets[i]; if(i>=20) ew=0.94*ew+0.06*r*r;
+    s1+=r; s2+=r*r; if(i>=252){ const o=rets[i-252]; s1-=o; s2-=o*o; }
+    const m=Math.min(i+1,252);
+    if(i>=59){ const v=Math.max(0,(s2-s1*s1/m)/(m-1)); out[i]=Math.sqrt(0.5*ew+0.5*v); }
+  }
+  return out;
+}
+/** Add h trading days (weekdays) to a date, or h calendar days for crypto. */
+function fcEnd(from,h,crypto){ const d=new Date(from); if(crypto){ d.setDate(d.getDate()+h); return d.getTime(); }
+  let k=0; while(k<h){ d.setDate(d.getDate()+1); const w=d.getDay(); if(w!==0&&w!==6) k++; } return d.getTime(); }
+/** Forecast ranges for each horizon from daily closes; pure function (tested). */
+function fcModel(bars,price,crypto,now=Date.now()){
+  if(bars.length<80) throw new Error("Not enough daily history for a forecast yet (it needs about 4 months).");
+  const c=bars.map(b=>b.c), rets=c.slice(1).map((v,i)=>Math.log(v/c[i])), sig=fcSigmas(rets);
+  const sigma=sig[sig.length-1]; if(!(sigma>0)) throw new Error("Not enough price movement to estimate a range.");
+  const P=price>0?price:c[c.length-1], H=FC_H[crypto?"crypto":"stock"], since=now-2*365.25*864e5;
+  const horizons=H.map(([label,h])=>{
+    const w=z=>[P*Math.exp(-z*sigma*Math.sqrt(h)),P*Math.exp(z*sigma*Math.sqrt(h))];
+    let hit=0,n=0; // self-check: ranges set on past days, compared with the close h days later
+    for(let i=0;i+h<c.length;i++){ const sd=sig[i-1]; if(sd==null||bars[i].t<since) continue;
+      const lr=Math.log(c[i+h]/c[i]), half=FC_Z[80]*sd*Math.sqrt(h); n++; if(Math.abs(lr)<=half) hit++; }
+    return {label,h,end:fcEnd(now,h,crypto),b50:w(FC_Z[50]),b80:w(FC_Z[80]),acc:n>=30?{hit,n}:null};
+  });
+  return {P,sigma,horizons,last:bars[bars.length-1].t,hist:bars};
+}
+async function runForecast(){
+  const key=cur.sym; if(!key) return; const id=++fc.req, st=S.get(key);
+  $("fcNote").textContent=`How this works: the range comes from how much ${symOf(key)} moved each day over the past year, with recent days counting more. It does not guess a direction, so the middle of the range is today's price. It shows odds, not a prediction, and it is not investment advice. Earnings, news and market shocks can move the price outside the range.`;
+  if(fc.key===key&&fc.res){ renderForecast(); return; }
+  $("fcMsg").hidden=false; $("fcMsg").textContent="Loading daily prices…"; $("fcOut").hidden=true; $("fcMove").textContent="";
+  try{
+    const {bars}=await fetchDaily(key,"3"); if(id!==fc.req) return;
+    fc.res=fcModel(bars,st?.price,st?.kind==="crypto"); fc.key=key; renderForecast();
+  }catch(err){ if(id===fc.req){ $("fcMsg").hidden=false; $("fcMsg").textContent=err.message||"Couldn't build a forecast."; } }
+}
+function renderForecast(){
+  const r=fc.res, sym=symOf(cur.sym), H=r.horizons, sel=H[fc.h]||H[1];
+  $("fcMsg").hidden=true; $("fcOut").hidden=false;
+  $("fcH").replaceChildren(...H.map((x,i)=>{ const b=document.createElement("button"); b.type="button"; b.textContent=x.label; b.dataset.i=i; b.setAttribute("aria-pressed",String(i===fc.h)); return b; }));
+  $("fcMove").textContent=`Typical daily move: about ±${(r.sigma*100).toFixed(1)}%`;
+  const day=t=>new Date(t).toLocaleDateString("en-US",{month:"short",day:"numeric"});
+  $("fcSum").textContent=`By ${day(sel.end)}, ${sym} will likely be between ${fmtPx(sel.b50[0])} and ${fmtPx(sel.b50[1])} (50% chance), and very likely between ${fmtPx(sel.b80[0])} and ${fmtPx(sel.b80[1])} (80% chance). Today: ${fmtPx(r.P)}.`;
+  const th=["Horizon","By","Likely range (50%)","Wide range (80%)","Past accuracy of the 80% range"];
+  const tbl=$("fcTable"), head=document.createElement("tr"); head.append(...th.map(t=>{ const e=document.createElement("th"); e.textContent=t; return e; }));
+  tbl.replaceChildren(head, ...H.map((x,i)=>{ const tr=document.createElement("tr"); if(i===fc.h) tr.className="on";
+    const acc=x.acc?Math.round(100*x.acc.hit/x.acc.n)+"%":"—";
+    [x.label,day(x.end),`${fmtPx(x.b50[0])} – ${fmtPx(x.b50[1])}`,`${fmtPx(x.b80[0])} – ${fmtPx(x.b80[1])}`,acc].forEach(v=>{ const td=document.createElement("td"); td.textContent=v; tr.append(td); });
+    return tr; }));
+  const a=sel.acc, chk=$("fcCheck");
+  if(a){ const p=Math.round(100*a.hit/a.n), how=p<72?"lower than the 80% it aims for, so treat this range as too narrow.":p>88?"higher than 80%, so the range has been wider than needed.":"close to the 80% it aims for.";
+    const adjTxt={"1 week":"one-week","1 month":"one-month","3 months":"three-month"}[sel.label]||sel.label;
+    chk.replaceChildren("Self-check: over the past two years, the ",Object.assign(document.createElement("b"),{textContent:adjTxt}),` 80% range held `,Object.assign(document.createElement("b"),{textContent:p+"%"}),` of the time — ${how}`+(a.n/sel.h<20?` That covers only about ${Math.max(1,Math.round(a.n/sel.h))} separate ${adjTxt} periods, so it's a rough guide.`:"")); }
+  else chk.textContent="Self-check: not enough history yet to test past ranges.";
+  drawForecast(sel);
+}
+function drawForecast(sel){
+  const r=fc.res, svg=$("fcChart"), W=Math.max(300,$("fcBox").clientWidth), Hh=280, m={l:6,r:76,t:14,b:24};
+  svg.setAttribute("viewBox",`0 0 ${W} ${Hh}`); svg.style.height=Hh+"px";
+  const crypto=S.get(cur.sym)?.kind==="crypto", back=Math.max(sel.h*3,crypto?90:63);
+  const hist=r.hist.slice(-back-1).map(b=>({t:b.t,v:b.c})); hist.push({t:Date.now(),v:r.P});
+  const steps=[]; for(let k=0;k<=sel.h;k++) steps.push({t:fcEnd(Date.now(),k,crypto),k});
+  const band=(z,k)=>[r.P*Math.exp(-z*r.sigma*Math.sqrt(k)),r.P*Math.exp(z*r.sigma*Math.sqrt(k))];
+  const vals=[...hist.map(p=>p.v),...band(FC_Z[80],sel.h)];
+  let lo=Math.min(...vals), hi=Math.max(...vals); const pad=(hi-lo)*0.08||hi*0.02; lo-=pad; hi+=pad;
+  const t0=hist[0].t, t1=sel.end, x=t=>m.l+(t-t0)/Math.max(1,t1-t0)*(W-m.l-m.r), y=v=>m.t+(1-(v-lo)/(hi-lo))*(Hh-m.t-m.b);
+  const span=hi-lo, step0=span/4, mag=Math.pow(10,Math.floor(Math.log10(step0))), step=[1,2,2.5,5,10].map(f=>f*mag).find(s=>s>=step0);
+  let g=""; for(let v=Math.ceil(lo/step)*step; v<=hi; v+=step){ const yy=y(v).toFixed(1); g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${yy}" y2="${yy}" stroke="var(--line)"/>`; }
+  const nx=W<500?3:4; for(let k=0;k<nx;k++){ const t=t0+(t1-t0)*k/(nx-1), anchor=k===0?"start":k===nx-1?"end":"middle";
+    g+=`<text x="${x(t).toFixed(1)}" y="${Hh-6}" text-anchor="${anchor}">${new Date(t).toLocaleDateString("en-US",{month:"short",day:"numeric"})}</text>`; }
+  const poly=z=>{ const up=steps.map(s=>`${x(s.t).toFixed(1)},${y(band(z,s.k)[1]).toFixed(1)}`), dn=steps.slice().reverse().map(s=>`${x(s.t).toFixed(1)},${y(band(z,s.k)[0]).toFixed(1)}`); return up.concat(dn).join(" "); };
+  const line=hist.map(p=>`${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(" "), xn=x(Date.now()).toFixed(1), xe=x(sel.end).toFixed(1);
+  const lab=(v,txt,bold)=>`<text x="${W-m.r+8}" y="${(y(v)+4).toFixed(1)}"${bold?' style="fill:var(--fg)"':""}>${txt}</text>`;
+  const b80=band(FC_Z[80],sel.h), b50=band(FC_Z[50],sel.h);
+  // keep end labels apart when the bands are narrow
+  const ys=[[b80[1],fmtPx(b80[1])],[b50[1],fmtPx(b50[1])],[r.P,fmtPx(r.P),1],[b50[0],fmtPx(b50[0])],[b80[0],fmtPx(b80[0])]].map(([v,t,b])=>({yy:y(v),t,b,v}));
+  for(let i=1;i<ys.length;i++) if(ys[i].yy-ys[i-1].yy<13) ys[i].yy=ys[i-1].yy+13;
+  svg.innerHTML=`${g}
+    <polygon points="${poly(FC_Z[80])}" fill="var(--accent)" opacity=".16"/>
+    <polygon points="${poly(FC_Z[50])}" fill="var(--accent)" opacity=".30"/>
+    <line x1="${xn}" x2="${xe}" y1="${y(r.P).toFixed(1)}" y2="${y(r.P).toFixed(1)}" stroke="var(--accent)" stroke-width="1.4" stroke-dasharray="4 4"/>
+    <line x1="${xn}" x2="${xn}" y1="${m.t}" y2="${Hh-m.b}" stroke="var(--line-2)" stroke-dasharray="2 3"/>
+    <text x="${(+xn-6).toFixed(1)}" y="${m.t+10}" text-anchor="end">Today</text>
+    <polyline points="${line}" fill="none" stroke="var(--fg)" stroke-width="1.8" stroke-linejoin="round"/>
+    <circle cx="${xn}" cy="${y(r.P).toFixed(1)}" r="3.5" fill="var(--fg)"/>
+    ${ys.map(o=>`<text x="${W-m.r+8}" y="${(o.yy+4).toFixed(1)}"${o.b?' style="fill:var(--fg)"':""}>${o.t}</text>`).join("")}`;
+  svg.setAttribute("aria-label",`${symOf(cur.sym)} forecast for ${sel.label}: 50% range ${fmtPx(b50[0])} to ${fmtPx(b50[1])}, 80% range ${fmtPx(b80[0])} to ${fmtPx(b80[1])}`);
+}
+$("fcH").addEventListener("click",e=>{ const b=e.target.closest("button[data-i]"); if(!b) return; fc.h=+b.dataset.i; store.set("sw.fch",String(fc.h)); renderForecast(); });
+fc.h=Math.min(2,Math.max(0,+(store.get("sw.fch")||1)));
 
 // ---------- News (Alpaca / Benzinga) ----------
 const NEWSCACHE=new Map();

@@ -156,6 +156,7 @@ h1{font:800 20px/1 var(--font);letter-spacing:-.01em;margin:0}
 .hint .hint-x{border:0;background:none;color:var(--accent);font:700 12px/1 var(--font);cursor:pointer;padding:2px 4px;margin-left:4px;border-radius:4px}
 .hint .hint-x:hover{text-decoration:underline}
 #toolsToggle{display:none}
+#groupBtn[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
 #toolsToggle[aria-expanded="true"]{border-color:var(--accent);color:var(--accent)}
 #toolsToggle .dotx{width:6px;height:6px;border-radius:50%;background:var(--accent);display:inline-block;margin-left:6px;vertical-align:middle}
 footer details{margin:0}
@@ -357,6 +358,17 @@ textarea.field{width:100%;font:500 13px/1.55 var(--font);resize:vertical;min-hei
 .trades td{padding:7px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}
 .trades td.up{color:var(--up);font-weight:700} .trades td.dn{color:var(--down);font-weight:700}
 .verdict{padding:12px 14px;border-radius:var(--r);background:var(--accent-bg);font-size:14px;line-height:1.55}
+/* Forecast: a cone of odds, drawn in the accent colour so it reads as an estimate, not as price history */
+.fc-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
+.fc-move{font-size:12px;font-weight:600;color:var(--muted)}
+#vFc .view:not([hidden]){display:grid;gap:14px}
+#vFc:not([hidden]){display:grid;gap:14px}
+.legend i.sw50{height:10px;background:var(--accent);opacity:.38}
+.legend i.sw80{height:10px;background:var(--accent);opacity:.16}
+#fcTable tr.on td{background:var(--accent-bg)}
+#fcTable td:first-child{font-weight:700}
+.fc-check{font-size:13px;color:var(--muted);margin:0;line-height:1.5}
+.fc-check b{color:var(--fg)}
 
 /* News: headline first, outlet as a small colored mark, then age */
 .news{list-style:none;margin:0;padding:0;display:grid;gap:2px}
@@ -474,6 +486,7 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
       <option value="px-desc">Price high–low</option>
     </select>
     <button class="btn" type="button" id="importBtn" aria-haspopup="dialog">Import list</button>
+    <button class="btn" type="button" id="groupBtn" aria-pressed="false">Group by category</button>
     <button class="btn" type="button" id="catsBtn" aria-haspopup="dialog">Categories</button>
   </div>
 </div>
@@ -550,6 +563,7 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
     <div class="sh-price"><span class="px" id="shPx">—</span><span class="chg fl" id="shChg">—</span><span class="per" id="shPer"></span></div>
     <div class="seg views" id="views" role="group" aria-label="Detail view">
       <button type="button" data-v="chart" aria-pressed="true">Chart</button>
+      <button type="button" data-v="fc" aria-pressed="false">Forecast</button>
       <button type="button" data-v="bt" aria-pressed="false">Backtest</button>
       <button type="button" data-v="news" aria-pressed="false">News</button>
     </div>
@@ -587,6 +601,21 @@ footer{margin-top:36px;font-size:12px;color:var(--muted);max-width:75ch;display:
         <div class="tablewrap" id="btTradesWrap"><table class="trades" id="btTrades"></table></div>
       </div>
       <p class="sh-src">Hypothetical results on daily closing prices (adjusted for splits and dividends where available). Trades happen at the close after a signal; taxes, slippage and spreads aren't modelled beyond the cost you enter. Past performance doesn't predict future results, and this isn't investment advice.</p>
+    </div>
+    <div class="view" id="vFc" hidden>
+      <div class="fc-head">
+        <div class="seg" id="fcH" role="group" aria-label="Forecast horizon"></div>
+        <span class="fc-move" id="fcMove"></span>
+      </div>
+      <div class="sh-msg" id="fcMsg">Loading daily prices…</div>
+      <div class="view" id="fcOut" hidden>
+        <p class="verdict" id="fcSum"></p>
+        <div class="chartbox" id="fcBox"><svg id="fcChart" role="img" aria-label="Forecast range chart"></svg></div>
+        <div class="legend" id="fcLegend"><span><i style="background:var(--fg)"></i>Price so far</span><span><i class="sw50"></i>Likely range (50% chance)</span><span><i class="sw80"></i>Wide range (80% chance)</span></div>
+        <div class="tablewrap"><table class="trades" id="fcTable"></table></div>
+        <p class="fc-check" id="fcCheck"></p>
+      </div>
+      <p class="sh-src" id="fcNote"></p>
     </div>
     <div class="view" id="vNews" hidden>
       <div class="sh-msg" id="newsMsg">Loading headlines…</div>
